@@ -1,0 +1,6 @@
+@FleetOS.BackgroundJobs_HostAddress = http://localhost:5094
+
+GET {{FleetOS.BackgroundJobs_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

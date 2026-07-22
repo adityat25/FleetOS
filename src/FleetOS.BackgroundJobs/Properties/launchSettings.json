@@ -1,0 +1,10 @@
+﻿{
+  "profiles": {
+    "FleetOS.BackgroundJobs": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "hangfire",
+      "applicationUrl": "https://localhost:7117;http://localhost:5117"
+    }
+  }
+}

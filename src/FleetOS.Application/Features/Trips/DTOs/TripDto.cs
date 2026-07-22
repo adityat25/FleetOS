@@ -1,0 +1,38 @@
+﻿using FleetOS.Domain.Enums;
+
+namespace FleetOS.Application.Features.Trips.DTOs;
+
+public class TripDto
+{
+    public Guid Id { get; set; }
+
+    public string TripNumber { get; set; } = null!;
+
+    public Guid CustomerId { get; set; }
+
+    public string CustomerName { get; set; } = null!;
+
+    public Guid TruckId { get; set; }
+
+    public string TruckNumber { get; set; } = null!;
+
+    public Guid DriverId { get; set; }
+
+    public string DriverName { get; set; } = null!;
+
+    public TripStatusEnum TripStatus { get; set; }
+
+    public TripTypeEnum TripType { get; set; }
+
+    public DateTime BookingDate { get; set; }
+
+    public string SourceLocation { get; set; } = null!;
+
+    public string DestinationLocation { get; set; } = null!;
+
+    public decimal FreightAmount { get; set; }
+
+    public decimal AdvanceAmount { get; set; }
+
+    public decimal BalanceAmount { get; set; }
+}

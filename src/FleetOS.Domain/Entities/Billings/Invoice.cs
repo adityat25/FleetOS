@@ -1,0 +1,229 @@
+﻿using FleetOS.Domain.Common;
+using FleetOS.Domain.Entities.Customers;
+using FleetOS.Domain.Entities.Trips;
+using FleetOS.Domain.Enums;
+
+namespace FleetOS.Domain.Entities.Billings;
+
+public sealed class Invoice
+    : BaseEntity<Guid>
+{
+    public Guid TripId
+    {
+        get;
+        private set;
+    }
+
+    public Guid CustomerId
+    {
+        get;
+        private set;
+    }
+
+    public string InvoiceNumber
+    {
+        get;
+        private set;
+    } = null!;
+
+    public DateOnly InvoiceDate
+    {
+        get;
+        private set;
+    }
+
+    public DateOnly DueDate
+    {
+        get;
+        private set;
+    }
+
+    public decimal FreightAmount
+    {
+        get;
+        private set;
+    }
+
+    public decimal GSTAmount
+    {
+        get;
+        private set;
+    }
+
+    public decimal TotalAmount
+    {
+        get;
+        private set;
+    }
+
+    public decimal PaidAmount =>
+        PaymentAllocations
+            .Where(
+                x => !x.IsDeleted)
+            .Sum(
+                x => x.AllocatedAmount);
+
+    public decimal OutstandingAmount =>
+        TotalAmount -
+        PaidAmount;
+
+    public InvoiceStatusEnum Status
+    {
+        get;
+        private set;
+    }
+
+    public string? Remarks
+    {
+        get;
+        private set;
+    }
+
+    public Trip Trip
+    {
+        get;
+        private set;
+    } = null!;
+
+    public Customer Customer
+    {
+        get;
+        private set;
+    } = null!;
+
+    public ICollection<PaymentAllocation>
+        PaymentAllocations
+    {
+        get;
+        private set;
+    } = [];
+
+    private Invoice()
+    {
+    }
+
+    internal Invoice(
+        Guid tripId,
+        Guid customerId,
+        string invoiceNumber,
+        DateOnly invoiceDate,
+        DateOnly dueDate,
+        decimal freightAmount,
+        decimal gstAmount,
+        string? remarks,
+        string? createdBy)
+    {
+        Id = Guid.NewGuid();
+
+        TripId = tripId;
+
+        CustomerId = customerId;
+
+        InvoiceNumber =
+            invoiceNumber;
+
+        InvoiceDate =
+            invoiceDate;
+
+        DueDate =
+            dueDate;
+
+        FreightAmount =
+            freightAmount;
+
+        GSTAmount =
+            gstAmount;
+
+        TotalAmount =
+            freightAmount +
+            gstAmount;
+
+        Remarks =
+            remarks;
+
+        Status =
+            InvoiceStatusEnum.Draft;
+
+        SetCreated(
+            createdBy);
+    }
+
+    public void Update(
+        DateOnly dueDate,
+        decimal freightAmount,
+        decimal gstAmount,
+        string? remarks,
+        string? updatedBy =
+            "System")
+    {
+        DueDate =
+            dueDate;
+
+        FreightAmount =
+            freightAmount;
+
+        GSTAmount =
+            gstAmount;
+
+        TotalAmount =
+            freightAmount +
+            gstAmount;
+
+        Remarks =
+            remarks;
+
+        RefreshStatus(
+            updatedBy);
+
+        SetUpdated(
+            updatedBy);
+    }
+
+    public void RefreshStatus(
+        string? updatedBy =
+            "System")
+    {
+        if (Status ==
+            InvoiceStatusEnum.Cancelled)
+        {
+            return;
+        }
+
+        if (OutstandingAmount <=
+            0)
+        {
+            Status =
+                InvoiceStatusEnum.Paid;
+        }
+        else if (
+            PaidAmount > 0)
+        {
+            Status =
+                InvoiceStatusEnum.PartiallyPaid;
+        }
+        else if (
+            DueDate <
+            DateOnly.FromDateTime(
+                DateTime.UtcNow))
+        {
+            Status =
+                InvoiceStatusEnum.Overdue;
+        }
+        else
+        {
+            Status =
+                InvoiceStatusEnum.Draft;
+        }
+
+        SetUpdated(
+            updatedBy);
+    }
+
+    public void RecalculatePaymentStatus(
+        string? updatedBy =
+            "System")
+    {
+        RefreshStatus(
+            updatedBy);
+    }
+}

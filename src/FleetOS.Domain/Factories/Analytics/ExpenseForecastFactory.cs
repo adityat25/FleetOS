@@ -8,15 +8,16 @@ public static class ExpenseForecastFactory
         Guid truckId,
         int year,
         int month,
-        decimal expense,
-        decimal confidence)
+        decimal predictedExpense,
+        decimal confidenceScore,
+        string? createdBy)
     {
         return new ExpenseForecast(
             truckId,
             year,
             month,
-            expense,
-            confidence,
-            DateTime.UtcNow);
+            predictedExpense,
+            confidenceScore,
+            createdBy);
     }
 }

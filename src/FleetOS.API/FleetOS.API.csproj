@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\FleetOS.AI\FleetOS.AI.csproj" />
     <ProjectReference Include="..\FleetOS.Application\FleetOS.Application.csproj" />
     <ProjectReference Include="..\FleetOS.Infrastructure\FleetOS.Infrastructure.csproj" />
   </ItemGroup>

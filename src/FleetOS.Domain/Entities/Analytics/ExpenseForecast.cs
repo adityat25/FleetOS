@@ -18,4 +18,54 @@ public class ExpenseForecast : BaseEntity<Guid>
     public DateTime GeneratedAt { get; private set; }
 
     public Truck Truck { get; private set; } = null!;
+    private ExpenseForecast()
+    {
+    }
+    internal ExpenseForecast(
+    Guid truckId,
+    int forecastYear,
+    int forecastMonth,
+    decimal predictedExpense,
+    decimal confidenceScore,
+    string? createdBy)
+    {
+        Id = Guid.NewGuid();
+
+        TruckId =
+            truckId;
+
+        ForecastYear =
+            forecastYear;
+
+        ForecastMonth =
+            forecastMonth;
+
+        PredictedExpense =
+            predictedExpense;
+
+        ConfidenceScore =
+            confidenceScore;
+
+        GeneratedAt =
+            DateTime.UtcNow;
+
+        SetCreated(createdBy);
+    }
+    public void UpdateForecast(
+    decimal predictedExpense,
+    decimal confidenceScore,
+    string? updatedBy)
+    {
+        PredictedExpense =
+            predictedExpense;
+
+        ConfidenceScore =
+            confidenceScore;
+
+        GeneratedAt =
+            DateTime.UtcNow;
+
+        SetUpdated(updatedBy);
+    }
+
 }

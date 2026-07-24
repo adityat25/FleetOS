@@ -97,15 +97,16 @@ public class FuelAnalyticsService
             }
 
             var analytics =
-                FuelAnalyticsFactory.Create(
-                    truck.Id,
-                    currentYear,
-                    currentMonth,
-                    totalDistance,
-                    expectedFuel,
-                    actualFuel,
-                    mileage,
-                    efficiency);
+    FuelAnalyticsFactory.Create(
+        truck.Id,
+        currentYear,
+        currentMonth,
+        totalDistance,
+        expectedFuel,
+        actualFuel,
+        mileage,
+        efficiency,
+        "System");
 
             await _context.FuelAnalytics
                 .AddAsync(analytics);

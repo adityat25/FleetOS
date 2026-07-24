@@ -24,4 +24,47 @@ public class FuelAnalytics : BaseEntity<Guid>
     public DateTime CalculatedAt { get; private set; }
 
     public Truck Truck { get; private set; } = null!;
+
+    private FuelAnalytics()
+    {
+    }
+
+    internal FuelAnalytics(
+        Guid truckId,
+        int year,
+        int month,
+        decimal totalDistanceKm,
+        decimal expectedFuelConsumption,
+        decimal actualFuelConsumption,
+        decimal mileage,
+        decimal efficiencyPercentage,
+        DateTime calculatedAt,
+        string? createdBy)
+    {
+        Id = Guid.NewGuid();
+
+        TruckId = truckId;
+
+        Year = year;
+
+        Month = month;
+
+        TotalDistanceKm = totalDistanceKm;
+
+        ExpectedFuelConsumption =
+            expectedFuelConsumption;
+
+        ActualFuelConsumption =
+            actualFuelConsumption;
+
+        Mileage = mileage;
+
+        EfficiencyPercentage =
+            efficiencyPercentage;
+
+        CalculatedAt =
+            calculatedAt;
+
+        SetCreated(createdBy);
+    }
 }

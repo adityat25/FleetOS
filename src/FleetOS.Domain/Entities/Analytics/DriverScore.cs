@@ -20,4 +20,58 @@ using FleetOS.Domain.Entities.Drivers;
         public DateTime CalculatedAt { get; private set; }
 
         public Driver Driver { get; private set; } = null!;
+    private DriverScore()
+    {
     }
+
+    internal DriverScore(
+    Guid driverId,
+    int tripsCompleted,
+    decimal revenueGenerated,
+    int breakdownCount,
+    decimal fuelEfficiency,
+    decimal efficiencyScore,
+    DateTime calculatedAt,
+    string? createdBy)
+    {
+        Id = Guid.NewGuid();
+
+        DriverId = driverId;
+
+        TripsCompleted = tripsCompleted;
+
+        RevenueGenerated = revenueGenerated;
+
+        BreakdownCount = breakdownCount;
+
+        FuelEfficiency = fuelEfficiency;
+
+        EfficiencyScore = efficiencyScore;
+
+        CalculatedAt = calculatedAt;
+
+        SetCreated(createdBy);
+    }
+    public void UpdateScore(
+    int tripsCompleted,
+    decimal revenueGenerated,
+    int breakdownCount,
+    decimal fuelEfficiency,
+    decimal efficiencyScore,
+    string? updatedBy)
+    {
+        TripsCompleted = tripsCompleted;
+
+        RevenueGenerated = revenueGenerated;
+
+        BreakdownCount = breakdownCount;
+
+        FuelEfficiency = fuelEfficiency;
+
+        EfficiencyScore = efficiencyScore;
+
+        CalculatedAt = DateTime.UtcNow;
+
+        SetUpdated(updatedBy);
+    }
+}

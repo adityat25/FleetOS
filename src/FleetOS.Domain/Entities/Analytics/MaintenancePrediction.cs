@@ -19,4 +19,58 @@ public class MaintenancePrediction : BaseEntity<Guid>
     public DateTime GeneratedAt { get; private set; }
 
     public Truck Truck { get; private set; } = null!;
+    internal MaintenancePrediction(
+    Guid truckId,
+    DateTime predictedServiceDate,
+    decimal riskScore,
+    string predictionReason,
+    int estimatedRemainingKm,
+    string? createdBy)
+    {
+        Id = Guid.NewGuid();
+
+        TruckId =
+            truckId;
+
+        PredictedServiceDate =
+            predictedServiceDate;
+
+        RiskScore =
+            riskScore;
+
+        PredictionReason =
+            predictionReason;
+
+        EstimatedRemainingKm =
+            estimatedRemainingKm;
+
+        GeneratedAt =
+            DateTime.UtcNow;
+
+        SetCreated(createdBy);
+    }
+    public void UpdatePrediction(
+    DateTime predictedServiceDate,
+    decimal riskScore,
+    string predictionReason,
+    int estimatedRemainingKm,
+    string? updatedBy)
+    {
+        PredictedServiceDate =
+            predictedServiceDate;
+
+        RiskScore =
+            riskScore;
+
+        PredictionReason =
+            predictionReason;
+
+        EstimatedRemainingKm =
+            estimatedRemainingKm;
+
+        GeneratedAt =
+            DateTime.UtcNow;
+
+        SetUpdated(updatedBy);
+    }
 }

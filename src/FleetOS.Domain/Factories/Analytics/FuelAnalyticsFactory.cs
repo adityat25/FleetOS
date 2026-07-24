@@ -12,7 +12,8 @@ public static class FuelAnalyticsFactory
         decimal expectedFuel,
         decimal actualFuel,
         decimal mileage,
-        decimal efficiency)
+        decimal efficiency,
+        string? createdBy)
     {
         return new FuelAnalytics(
             truckId,
@@ -23,6 +24,7 @@ public static class FuelAnalyticsFactory
             actualFuel,
             mileage,
             efficiency,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            createdBy);
     }
 }

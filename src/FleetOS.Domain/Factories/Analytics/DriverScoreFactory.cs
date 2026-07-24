@@ -10,7 +10,8 @@ public static class DriverScoreFactory
         decimal revenue,
         int breakdowns,
         decimal fuelEfficiency,
-        decimal score)
+        decimal score,
+        string? createdBy)
     {
         return new DriverScore(
             driverId,
@@ -19,6 +20,7 @@ public static class DriverScoreFactory
             breakdowns,
             fuelEfficiency,
             score,
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            createdBy);
     }
 }

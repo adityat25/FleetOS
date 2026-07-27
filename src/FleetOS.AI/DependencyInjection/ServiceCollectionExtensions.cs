@@ -38,7 +38,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IEmbeddingService, EmbeddingService>();
         services.AddScoped<IQdrantService, QdrantService>();
         services.AddScoped<IRetrievalService, RetrievalService>();
-        services.AddScoped<IFleetCopilotService, FleetCopilotService>();
 
         return services;
     }

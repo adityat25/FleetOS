@@ -8,7 +8,7 @@ namespace FleetOS.API;
 
 public class Program
 {
-    public static void Main(
+    public static async Task Main(
         string[] args)
     {
         var builder =
@@ -38,37 +38,32 @@ public class Program
             .AddFleetAi(
                 builder.Configuration);
 
-        var app = builder.Build();
+        var app =
+            builder.Build();
 
-        using (
-            var scope =
-                app.Services.CreateScope())
+        using (var scope =
+            app.Services.CreateScope())
         {
             var qdrant =
                 scope.ServiceProvider
-                    .GetRequiredService<
-                        IQdrantService>();
+                    .GetRequiredService<IQdrantService>();
 
             await qdrant
                 .CreateCollectionsAsync();
         }
 
-        if (app.Environment
-                .IsDevelopment())
+        if (app.Environment.IsDevelopment())
         {
             using var scope =
-                app.Services
-                    .CreateScope();
+                app.Services.CreateScope();
 
             var db =
                 scope.ServiceProvider
-                    .GetRequiredService<
-                        FleetDbContext>();
+                    .GetRequiredService<FleetDbContext>();
 
-            db.Database.Migrate();
+            await db.Database.MigrateAsync();
 
             app.UseSwagger();
-
             app.UseSwaggerUI();
         }
 
@@ -78,6 +73,6 @@ public class Program
 
         app.MapControllers();
 
-        app.Run();
+        await app.RunAsync();
     }
 }

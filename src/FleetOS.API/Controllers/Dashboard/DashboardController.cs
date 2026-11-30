@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Features.Dashboard.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,6 +20,7 @@ public sealed class DashboardController
             service;
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("summary")]
     public async Task<IActionResult>
         Summary(
@@ -29,6 +32,7 @@ public sealed class DashboardController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("truck-status")]
     public async Task<IActionResult>
         TruckStatus(
@@ -40,6 +44,7 @@ public sealed class DashboardController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("driver-status")]
     public async Task<IActionResult>
         DriverStatus(
@@ -50,6 +55,7 @@ public sealed class DashboardController
                 .GetDriverStatusAsync(
                     cancellationToken));
     }
+    [Authorize(Policy = FleetPermissions.Billing)]
     [HttpGet("monthly-profit")]
     public async Task<IActionResult>
     MonthlyProfit(
@@ -61,6 +67,7 @@ public sealed class DashboardController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.Billing)]
     [HttpGet("revenue-chart")]
     public async Task<IActionResult>
         RevenueChart(
@@ -72,6 +79,7 @@ public sealed class DashboardController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("recent-trips")]
     public async Task<IActionResult>
         RecentTrips(

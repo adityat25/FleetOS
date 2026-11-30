@@ -4,22 +4,24 @@ using FleetOS.Application.Constants;
 using FleetOS.Application.Features.Drivers.DTOs;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Drivers;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Drivers;
 
 namespace FleetOS.Infrastructure.Services.Drivers;
 
 public class DriverService : IDriverService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Driver> _drivers;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public DriverService(
-        FleetDbContext context,
+        IRepository<Driver> drivers,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _drivers = drivers;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -28,8 +30,7 @@ public class DriverService : IDriverService
         CancellationToken cancellationToken)
     {
         var exists =
-            await _context.Drivers
-                .AnyAsync(
+            await _drivers.ExistsAsync(
                     x =>
                         x.DriverCode ==
                         request.DriverCode,
@@ -43,20 +44,16 @@ public class DriverService : IDriverService
         }
 
         var driver =
-            DriverFactory.Create(
+            new Driver(
                 request.DriverCode,
                 request.DriverName,
                 request.PhoneNumber,
                 request.JoiningDate,
                 request.Salary);
 
-        await _context.Drivers
-            .AddAsync(
-                driver,
-                cancellationToken);
+        await _drivers.AddAsync(driver, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             driver.Id,
@@ -69,30 +66,12 @@ public class DriverService : IDriverService
         PagedRequest request,
         CancellationToken cancellationToken)
     {
-        var query =
-            _context.Drivers
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var drivers =
-            await query
-                .OrderBy(
-                    x => x.DriverCode)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _drivers.GetPageAsync(request, x => x.DriverCode, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<DriverDto>>(
-                drivers);
+                page.Items);
 
         var result =
             new PagedResult<DriverDto>
@@ -105,7 +84,7 @@ public class DriverService : IDriverService
                     request.PageSize,
 
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -119,11 +98,7 @@ public class DriverService : IDriverService
             CancellationToken cancellationToken)
     {
         var driver =
-            await _context.Drivers
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _drivers.GetReadOnlyByIdAsync(id, cancellationToken);
 
         if (driver is null)
         {
@@ -145,10 +120,7 @@ public class DriverService : IDriverService
         CancellationToken cancellationToken)
     {
         var driver =
-            await _context.Drivers
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _drivers.GetByIdAsync(id, cancellationToken);
 
         if (driver is null)
         {
@@ -167,8 +139,7 @@ public class DriverService : IDriverService
             request.EmergencyContactName,
             request.EmergencyContactNumber);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -180,10 +151,7 @@ public class DriverService : IDriverService
         CancellationToken cancellationToken)
     {
         var driver =
-            await _context.Drivers
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _drivers.GetByIdAsync(id, cancellationToken);
 
         if (driver is null)
         {
@@ -194,8 +162,7 @@ public class DriverService : IDriverService
 
         driver.MarkAsDeleted();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

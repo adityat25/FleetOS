@@ -24,6 +24,11 @@ public sealed class PaymentConfiguration
             .WithMany(x => x.Payments)
             .HasForeignKey(x => x.CustomerId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Property(x => x.PaymentDate)
+            .HasConversion(date => date.ToDateTime(TimeOnly.MinValue), value => DateOnly.FromDateTime(value))
+            .HasColumnType("datetime2");
+
         builder.HasIndex(x => x.PaymentDate);
 
         builder.HasIndex(x => x.CustomerId);

@@ -15,6 +15,15 @@ public class TruckProfile : Profile
         CreateMap<Truck, TruckDto>();
 
         CreateMap<Truck, TruckDetailDto>();
+
+        CreateMap<TruckBreakdown, TruckBreakdownDto>()
+            .ForMember(dto => dto.TruckNumber, options => options.MapFrom(entity => entity.Truck.TruckNumber))
+            .ForMember(dto => dto.TripNumber, options => options.MapFrom(entity =>
+                entity.Trip == null ? null : entity.Trip.TripNumber));
+
+        CreateMap<TruckBreakdown, TruckBreakdownDetailDto>()
+            .IncludeBase<TruckBreakdown, TruckBreakdownDto>();
+
         CreateMap<DriverAssignment, DriverAssignmentDto>()
             .ForMember(
                 d => d.DriverName,

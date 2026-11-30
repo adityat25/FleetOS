@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Enums;
+﻿using FleetOS.Application.Authentication;
+using FleetOS.Domain.Enums;
 using Microsoft.VisualBasic.FileIO;
 
 namespace FleetOS.Application.Features.Trucks.DTOs;
@@ -37,6 +38,7 @@ public class TruckDetailDto
 
     public DateOnly PurchaseDate { get; set; }
 
+    [OperationalCost]
     public decimal PurchasePrice { get; set; }
 
     public TruckStatusEnum Status { get; set; }

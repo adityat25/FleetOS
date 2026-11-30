@@ -77,7 +77,7 @@ public sealed class TruckBreakdown
     {
     }
 
-    internal TruckBreakdown(
+    public TruckBreakdown(
         Guid truckId,
         Guid? tripId,
         BreakdownTypeEnum breakdownType,

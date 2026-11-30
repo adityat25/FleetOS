@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Enums;
+﻿using FleetOS.Application.Authentication;
+using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Trips.DTOs;
 
@@ -26,10 +27,13 @@ public sealed class TripDetailDto
 
     public WeightUnitEnum WeightUnit { get; set; }
 
+    [OperationalCost]
     public decimal TotalExpense { get; set; }
 
+    [OperationalCost]
     public decimal NetProfit { get; set; }
 
+    [OperationalCost]
     public decimal ProfitMargin { get; set; }
 
     public string? Remarks { get; set; }

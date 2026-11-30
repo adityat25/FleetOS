@@ -1,30 +1,34 @@
-﻿using AutoMapper;
-using AutoMapper.QueryableExtensions;
-using FleetOS.Application.Common.Pagination;
+﻿using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Constants;
 using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trips;
+using FleetOS.Domain.Entities.Trucks;
 using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories.Trucks;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Trucks;
 
 public sealed class TruckBreakdownService
     : ITruckBreakdownService
 {
-    private readonly FleetDbContext _context;
-    private readonly IMapper _mapper;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Trip> _trips;
+    private readonly ITruckBreakdownRepository _truckBreakdownRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
     public TruckBreakdownService(
-        FleetDbContext context,
-        IMapper mapper)
+        IRepository<Truck> trucks,
+        IRepository<Trip> trips,
+        ITruckBreakdownRepository truckBreakdownRepository,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
-        _mapper = mapper;
+        _trucks = trucks;
+        _trips = trips;
+        _truckBreakdownRepository = truckBreakdownRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<Result<Guid>>
@@ -33,8 +37,7 @@ public sealed class TruckBreakdownService
             CancellationToken cancellationToken)
     {
         var truck =
-            await _context.Trucks
-                .FirstOrDefaultAsync(
+            await _trucks.FindAsync(
                     x =>
                         x.Id == request.TruckId &&
                         !x.IsDeleted,
@@ -50,8 +53,7 @@ public sealed class TruckBreakdownService
         if (request.TripId.HasValue)
         {
             var tripExists =
-                await _context.Trips
-                    .AnyAsync(
+                await _trips.ExistsAsync(
                         x =>
                             x.Id ==
                             request.TripId.Value &&
@@ -67,7 +69,7 @@ public sealed class TruckBreakdownService
         }
 
         var entity =
-            TruckBreakdownFactory.Create(
+            new TruckBreakdown(
                 request.TruckId,
                 request.TripId,
                 request.BreakdownType,
@@ -83,13 +85,9 @@ public sealed class TruckBreakdownService
             TruckStatusEnum.Breakdown,
             null);
 
-        await _context.TruckBreakdowns
-            .AddAsync(
-                entity,
-                cancellationToken);
+        await _truckBreakdownRepository.AddAsync(entity, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             entity.Id,
@@ -102,41 +100,8 @@ public sealed class TruckBreakdownService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.TruckBreakdowns
-                .AsNoTracking()
-                .Where(
-                    x => !x.IsDeleted);
-
-        var totalCount =
-            await query.CountAsync(
-                cancellationToken);
-
-        var items =
-            await query
-                .Include(x => x.Truck)
-                .Include(x => x.Trip)
-                .OrderByDescending(
-                    x => x.BreakdownDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ProjectTo<TruckBreakdownDto>(
-                    _mapper.ConfigurationProvider)
-                .ToListAsync(
-                    cancellationToken);
-
-        return Result<PagedResult<TruckBreakdownDto>>
-    .Ok(
-        new PagedResult<TruckBreakdownDto>
-        {
-            Items = items,
-            TotalRecords = totalCount,
-            PageNumber = request.PageNumber,
-            PageSize = request.PageSize
-        });
+        var page = await _truckBreakdownRepository.GetPageAsync(request, cancellationToken);
+        return Result<PagedResult<TruckBreakdownDto>>.Ok(page);
     }
 
     public async Task<Result<TruckBreakdownDetailDto>>
@@ -145,15 +110,7 @@ public sealed class TruckBreakdownService
             CancellationToken cancellationToken)
     {
         var item =
-            await _context.TruckBreakdowns
-                .AsNoTracking()
-                .Include(x => x.Truck)
-                .Include(x => x.Trip)
-                .ProjectTo<TruckBreakdownDetailDto>(
-                    _mapper.ConfigurationProvider)
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckBreakdownRepository.GetDetailsAsync(id, cancellationToken);
 
         if (item is null)
         {
@@ -174,13 +131,7 @@ public sealed class TruckBreakdownService
             CancellationToken cancellationToken)
     {
         var entity =
-            await _context.TruckBreakdowns
-                .Include(x => x.Truck)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id &&
-                        !x.IsDeleted,
-                    cancellationToken);
+            await _truckBreakdownRepository.GetWithTruckAsync(id, cancellationToken);
 
         if (entity is null)
         {
@@ -200,8 +151,7 @@ public sealed class TruckBreakdownService
             request.Remarks,
             null);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -214,13 +164,7 @@ public sealed class TruckBreakdownService
             CancellationToken cancellationToken)
     {
         var entity =
-            await _context.TruckBreakdowns
-                .Include(x => x.Truck)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id &&
-                        !x.IsDeleted,
-                    cancellationToken);
+            await _truckBreakdownRepository.GetWithTruckAsync(id, cancellationToken);
 
         if (entity is null)
         {
@@ -231,8 +175,7 @@ public sealed class TruckBreakdownService
 
         entity.SoftDelete(null);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

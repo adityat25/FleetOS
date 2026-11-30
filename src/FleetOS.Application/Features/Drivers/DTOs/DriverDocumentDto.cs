@@ -29,7 +29,7 @@ public class DriverDocumentDto
         set;
     }
 
-    public DateOnly ExpiryDate
+    public DateOnly? ExpiryDate
     {
         get;
         set;
@@ -53,7 +53,7 @@ public class DriverDocumentDto
         set;
     }
 
-    public int RemainingDays
+    public int? RemainingDays
     {
         get;
         set;

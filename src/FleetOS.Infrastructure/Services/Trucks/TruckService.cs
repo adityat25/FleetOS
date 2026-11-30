@@ -5,22 +5,24 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.Infrastructure.Services;
 
 public class TruckService : ITruckService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public TruckService(
-        FleetDbContext context,
+        IRepository<Truck> trucks,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trucks = trucks;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -29,8 +31,7 @@ public class TruckService : ITruckService
         CancellationToken cancellationToken)
     {
         var exists =
-            await _context.Trucks
-                .AnyAsync(
+            await _trucks.ExistsAsync(
                     x => x.RegistrationNumber ==
                          request.RegistrationNumber,
                     cancellationToken);
@@ -43,7 +44,7 @@ public class TruckService : ITruckService
         }
 
         var truck =
-            TruckFactory.Create(
+            new Truck(
                 request.OwnershipType,
                 request.TruckNumber,
                 request.RegistrationNumber,
@@ -58,12 +59,9 @@ public class TruckService : ITruckService
                 request.PurchaseDate,
                 request.PurchasePrice);
 
-        await _context.Trucks.AddAsync(
-            truck,
-            cancellationToken);
+        await _trucks.AddAsync(truck, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             truck.Id,
@@ -75,26 +73,10 @@ public class TruckService : ITruckService
     PagedRequest request,
     CancellationToken cancellationToken)
     {
-        var query =
-            _context.Trucks
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var trucks =
-            await query
-                .OrderBy(x => x.TruckNumber)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _trucks.GetPageAsync(request, x => x.TruckNumber, cancellationToken);
 
         var items =
-            _mapper.Map<List<TruckDto>>(trucks);
+            _mapper.Map<List<TruckDto>>(page.Items);
 
         var result =
             new PagedResult<TruckDto>
@@ -102,7 +84,7 @@ public class TruckService : ITruckService
                 Items = items,
                 PageNumber = request.PageNumber,
                 PageSize = request.PageSize,
-                TotalRecords = totalRecords
+                TotalRecords = page.TotalRecords
             };
 
         return Result<PagedResult<TruckDto>>
@@ -114,11 +96,7 @@ public class TruckService : ITruckService
         CancellationToken cancellationToken)
     {
         var truck =
-            await _context.Trucks
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _trucks.GetReadOnlyByIdAsync(id, cancellationToken);
 
         if (truck is null)
         {
@@ -141,10 +119,7 @@ public class TruckService : ITruckService
         CancellationToken cancellationToken)
     {
         var truck =
-            await _context.Trucks
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _trucks.GetByIdAsync(id, cancellationToken);
 
         if (truck is null)
         {
@@ -154,8 +129,7 @@ public class TruckService : ITruckService
         }
 
         var duplicate =
-            await _context.Trucks
-                .AnyAsync(
+            await _trucks.ExistsAsync(
                     x =>
                         x.Id != id &&
                         x.RegistrationNumber ==
@@ -184,8 +158,7 @@ public class TruckService : ITruckService
             request.PurchaseDate,
             request.PurchasePrice);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -197,10 +170,7 @@ public class TruckService : ITruckService
         CancellationToken cancellationToken)
     {
         var truck =
-            await _context.Trucks
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _trucks.GetByIdAsync(id, cancellationToken);
 
         if (truck is null)
         {
@@ -211,8 +181,7 @@ public class TruckService : ITruckService
 
         truck.SoftDelete();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

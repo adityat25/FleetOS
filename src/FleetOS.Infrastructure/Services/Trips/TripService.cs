@@ -5,23 +5,40 @@ using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Application.Features.Trips.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Customers;
+using FleetOS.Domain.Entities.Drivers;
+using FleetOS.Domain.Entities.Trips;
+using FleetOS.Domain.Entities.Trucks;
 using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories.Trips;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Trips;
 
 public class TripService : ITripService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Customer> _customers;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Driver> _drivers;
+    private readonly IRepository<TripStatusHistory> _tripStatusHistories;
+    private readonly ITripRepository _tripRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public TripService(
-        FleetDbContext context,
+        IRepository<Customer> customers,
+        IRepository<Truck> trucks,
+        IRepository<Driver> drivers,
+        IRepository<TripStatusHistory> tripStatusHistories,
+        ITripRepository tripRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _customers = customers;
+        _trucks = trucks;
+        _drivers = drivers;
+        _tripStatusHistories = tripStatusHistories;
+        _tripRepository = tripRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -31,8 +48,7 @@ public class TripService : ITripService
          CancellationToken cancellationToken)
     {
         var customerExists =
-            await _context.Customers
-                .AnyAsync(
+            await _customers.ExistsAsync(
                     x =>
                         x.Id ==
                         request.CustomerId,
@@ -46,12 +62,7 @@ public class TripService : ITripService
         }
 
         var truck =
-            await _context.Trucks
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.TruckId,
-                    cancellationToken);
+            await _trucks.GetByIdAsync(request.TruckId, cancellationToken);
 
         if (truck is null)
         {
@@ -68,12 +79,7 @@ public class TripService : ITripService
         }
 
         var driver =
-            await _context.Drivers
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.DriverId,
-                    cancellationToken);
+            await _drivers.GetByIdAsync(request.DriverId, cancellationToken);
 
         if (driver is null)
         {
@@ -93,7 +99,7 @@ public class TripService : ITripService
             $"TRIP-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
         var trip =
-            TripFactory.Create(
+            new Trip(
                 tripNumber,
                 request.CustomerId,
                 request.TruckId,
@@ -107,23 +113,16 @@ public class TripService : ITripService
                 request.WeightUnit,
                 request.TripType);
 
-        await _context.Trips
-            .AddAsync(
-                trip,
-                cancellationToken);
+        await _tripRepository.AddAsync(trip, cancellationToken);
 
-        await _context
-            .TripStatusHistories
-            .AddAsync(
-                TripStatusHistoryFactory.Create(
+        await _tripStatusHistories.AddAsync(
+                new TripStatusHistory(
                     trip.Id,
                     TripStatusEnum.Planned,
                     "Trip created"),
                 cancellationToken);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<TripDto>.Ok(
             _mapper.Map<TripDto>(
@@ -139,36 +138,12 @@ public class TripService : ITripService
         PagedRequest request,
         CancellationToken cancellationToken)
     {
-        var query =
-            _context.Trips
-                .AsNoTracking()
-                .Include(
-                    x => x.Customer)
-                .Include(
-                    x => x.Driver)
-                .Include(
-                    x => x.Truck);
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var trips =
-            await query
-                .OrderByDescending(
-                    x => x.CreatedAt)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _tripRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<TripDto>>(
-                    trips);
+                    page.Items);
 
         var result =
             new PagedResult<TripDto>
@@ -179,7 +154,7 @@ public class TripService : ITripService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -194,26 +169,7 @@ public class TripService : ITripService
         CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .Include(
-                    x => x.Customer)
-                .Include(
-                    x => x.Driver)
-                .Include(
-                    x => x.Truck)
-                .Include(
-                    x => x.Route)
-                .Include(
-                    x => x.FuelEntries)
-                .Include(
-                    x => x.TripExpenses)
-                .Include(
-                    x => x.StatusHistories)
-                .Include(
-                    x => x.Invoice)
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetDetailsAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -239,10 +195,7 @@ public class TripService : ITripService
         CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetByIdAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -271,9 +224,7 @@ public class TripService : ITripService
             request.TripType,
             request.Remarks);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -286,10 +237,7 @@ public class TripService : ITripService
         CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetByIdAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -307,9 +255,7 @@ public class TripService : ITripService
 
         trip.SoftDelete();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(
@@ -323,10 +269,7 @@ public class TripService : ITripService
         CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetByIdAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -346,36 +289,26 @@ public class TripService : ITripService
             request.StartOdometerHistoryId,
             request.ActualStartDate);
 
-        await _context
-            .TripStatusHistories
-            .AddAsync(
-                TripStatusHistoryFactory.Create(
+        await _tripStatusHistories.AddAsync(
+                new TripStatusHistory(
                     trip.Id,
                     TripStatusEnum.InTransit,
                     "Trip started"),
                 cancellationToken);
 
         var truck =
-            await _context.Trucks
-                .FirstAsync(
-                    x => x.Id == trip.TruckId,
-                    cancellationToken);
+            await _trucks.GetRequiredByIdAsync(trip.TruckId, cancellationToken);
 
         truck.ChangeStatus(
             TruckStatusEnum.OnTrip);
 
         var driver =
-            await _context.Drivers
-                .FirstAsync(
-                    x => x.Id == trip.DriverId,
-                    cancellationToken);
+            await _drivers.GetRequiredByIdAsync(trip.DriverId, cancellationToken);
 
         driver.ChangeStatus(
             DriverStatusEnum.OnTrip);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             "Trip started successfully.");
@@ -388,10 +321,7 @@ public class TripService : ITripService
             CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetByIdAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -415,36 +345,26 @@ public class TripService : ITripService
             request.ActualTravelHours,
             request.ActualTollAmount);
 
-        await _context
-            .TripStatusHistories
-            .AddAsync(
-                TripStatusHistoryFactory.Create(
+        await _tripStatusHistories.AddAsync(
+                new TripStatusHistory(
                     trip.Id,
                     TripStatusEnum.Completed,
                     "Trip completed"),
                 cancellationToken);
 
         var truck =
-            await _context.Trucks
-                .FirstAsync(
-                    x => x.Id == trip.TruckId,
-                    cancellationToken);
+            await _trucks.GetRequiredByIdAsync(trip.TruckId, cancellationToken);
 
         truck.ChangeStatus(
             TruckStatusEnum.Available);
 
         var driver =
-            await _context.Drivers
-                .FirstAsync(
-                    x => x.Id == trip.DriverId,
-                    cancellationToken);
+            await _drivers.GetRequiredByIdAsync(trip.DriverId, cancellationToken);
 
         driver.ChangeStatus(
             DriverStatusEnum.Available);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             "Trip completed successfully.");
@@ -457,10 +377,7 @@ public class TripService : ITripService
             CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetByIdAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -472,9 +389,7 @@ public class TripService : ITripService
         trip.AddAdvance(
             request.Amount);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             "Advance added successfully.");
@@ -487,10 +402,7 @@ public class TripService : ITripService
             CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _tripRepository.GetByIdAsync(id, cancellationToken);
 
         if (trip is null)
         {
@@ -509,36 +421,26 @@ public class TripService : ITripService
         trip.Cancel(
             request.Remarks);
 
-        await _context
-            .TripStatusHistories
-            .AddAsync(
-                TripStatusHistoryFactory.Create(
+        await _tripStatusHistories.AddAsync(
+                new TripStatusHistory(
                     trip.Id,
                     TripStatusEnum.Cancelled,
                     request.Remarks),
                 cancellationToken);
 
         var truck =
-            await _context.Trucks
-                .FirstAsync(
-                    x => x.Id == trip.TruckId,
-                    cancellationToken);
+            await _trucks.GetRequiredByIdAsync(trip.TruckId, cancellationToken);
 
         truck.ChangeStatus(
             TruckStatusEnum.Available);
 
         var driver =
-            await _context.Drivers
-                .FirstAsync(
-                    x => x.Id == trip.DriverId,
-                    cancellationToken);
+            await _drivers.GetRequiredByIdAsync(trip.DriverId, cancellationToken);
 
         driver.ChangeStatus(
             DriverStatusEnum.Available);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             "Trip cancelled successfully.");

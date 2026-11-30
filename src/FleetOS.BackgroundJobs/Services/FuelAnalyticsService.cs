@@ -1,22 +1,30 @@
-﻿using FleetOS.BackgroundJobs.Interfaces;
-using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+﻿using FleetOS.Application.Repositories;
+using FleetOS.BackgroundJobs.Interfaces;
+using FleetOS.Domain.Entities.Analytics;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.BackgroundJobs.Services;
 
 public class FuelAnalyticsService
     : IFuelAnalyticsService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<FuelAnalytics> _fuelAnalytics;
+    private readonly ITripRepository _tripRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<FuelAnalyticsService> _logger;
 
     public FuelAnalyticsService(
-        FleetDbContext context,
+        IRepository<Truck> trucks,
+        IRepository<FuelAnalytics> fuelAnalytics,
+        ITripRepository tripRepository,
+        IUnitOfWork unitOfWork,
         ILogger<FuelAnalyticsService> logger)
     {
-        _context = context;
+        _trucks = trucks;
+        _fuelAnalytics = fuelAnalytics;
+        _tripRepository = tripRepository;
+        _unitOfWork = unitOfWork;
         _logger = logger;
     }
 
@@ -29,18 +37,15 @@ public class FuelAnalyticsService
             DateTime.UtcNow.Month;
 
         var trucks =
-            await _context.Trucks
-                .AsNoTracking()
-                .ToListAsync();
+            await _trucks.ListReadOnlyAsync();
 
         foreach (var truck in trucks)
         {
             var analyticsExists =
-                await _context.FuelAnalytics
-                    .AnyAsync(x =>
-                        x.TruckId == truck.Id &&
-                        x.Year == currentYear &&
-                        x.Month == currentMonth);
+                await _fuelAnalytics.ExistsAsync(x =>
+                    x.TruckId == truck.Id &&
+                    x.Year == currentYear &&
+                    x.Month == currentMonth);
 
             if (analyticsExists)
             {
@@ -48,17 +53,7 @@ public class FuelAnalyticsService
             }
 
             var trips =
-                await _context.Trips
-                    .Where(x =>
-                        x.TruckId == truck.Id &&
-                        x.TripStatus ==
-                            TripStatusEnum.Completed &&
-                        x.ActualStartDate.HasValue &&
-                        x.ActualStartDate.Value.Year ==
-                            currentYear &&
-                        x.ActualStartDate.Value.Month ==
-                            currentMonth)
-                    .ToListAsync();
+                await _tripRepository.ListCompletedForTruckMonthAsync(truck.Id, currentYear, currentMonth);
 
             if (!trips.Any())
             {
@@ -96,23 +91,21 @@ public class FuelAnalyticsService
                      actualFuel) * 100;
             }
 
-            var analytics =
-    FuelAnalyticsFactory.Create(
-        truck.Id,
-        currentYear,
-        currentMonth,
-        totalDistance,
-        expectedFuel,
-        actualFuel,
-        mileage,
-        efficiency,
-        "System");
+            var analytics = new FuelAnalytics(
+                truck.Id,
+                currentYear,
+                currentMonth,
+                totalDistance,
+                expectedFuel,
+                actualFuel,
+                mileage,
+                efficiency,
+                "System");
 
-            await _context.FuelAnalytics
-                .AddAsync(analytics);
+            await _fuelAnalytics.AddAsync(analytics);
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
 
         _logger.LogInformation(
             "Fuel analytics generated successfully.");

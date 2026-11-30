@@ -40,12 +40,11 @@ public sealed class TripStatusHistory
     {
     }
 
-    internal TripStatusHistory(
+    public TripStatusHistory(
         Guid tripId,
         TripStatusEnum tripStatus,
-        DateTime statusDate,
-        string? remarks,
-        string? createdBy)
+        string? remarks = null,
+        string? createdBy = "System")
     {
         Id = Guid.NewGuid();
 
@@ -53,7 +52,7 @@ public sealed class TripStatusHistory
 
         TripStatus = tripStatus;
 
-        StatusDate = statusDate;
+        StatusDate = DateTime.UtcNow;
 
         Remarks = remarks;
 

@@ -54,14 +54,26 @@ public sealed class Driver : BaseEntity<Guid>
     {
     }
 
-    internal Driver(
+    public Driver(
         string driverCode,
         string driverName,
         string phoneNumber,
         DateOnly joiningDate,
         decimal salary,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (string.IsNullOrWhiteSpace(driverCode))
+            throw new ArgumentException("Driver code is required.");
+
+        if (string.IsNullOrWhiteSpace(driverName))
+            throw new ArgumentException("Driver name is required.");
+
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+            throw new ArgumentException("Phone number is required.");
+
+        if (salary < 0)
+            throw new ArgumentException("Salary cannot be negative.");
+
         Id = Guid.NewGuid();
 
         DriverCode = driverCode;

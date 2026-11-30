@@ -29,7 +29,7 @@ public class FuelAnalytics : BaseEntity<Guid>
     {
     }
 
-    internal FuelAnalytics(
+    public FuelAnalytics(
         Guid truckId,
         int year,
         int month,
@@ -38,7 +38,6 @@ public class FuelAnalytics : BaseEntity<Guid>
         decimal actualFuelConsumption,
         decimal mileage,
         decimal efficiencyPercentage,
-        DateTime calculatedAt,
         string? createdBy)
     {
         Id = Guid.NewGuid();
@@ -63,7 +62,7 @@ public class FuelAnalytics : BaseEntity<Guid>
             efficiencyPercentage;
 
         CalculatedAt =
-            calculatedAt;
+            DateTime.UtcNow;
 
         SetCreated(createdBy);
     }

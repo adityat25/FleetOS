@@ -5,23 +5,32 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Drivers;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.Infrastructure.Services;
 
 public class DriverAssignmentService
     : IDriverAssignmentService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Driver> _drivers;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IDriverAssignmentRepository _driverAssignmentRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public DriverAssignmentService(
-        FleetDbContext context,
+        IRepository<Driver> drivers,
+        IRepository<Truck> trucks,
+        IDriverAssignmentRepository driverAssignmentRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _drivers = drivers;
+        _trucks = trucks;
+        _driverAssignmentRepository = driverAssignmentRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -30,8 +39,7 @@ public class DriverAssignmentService
         CancellationToken cancellationToken)
     {
         var driverExists =
-            await _context.Drivers
-                .AnyAsync(
+            await _drivers.ExistsAsync(
                     x => x.Id == request.DriverId,
                     cancellationToken);
 
@@ -43,8 +51,7 @@ public class DriverAssignmentService
         }
 
         var truckExists =
-            await _context.Trucks
-                .AnyAsync(
+            await _trucks.ExistsAsync(
                     x => x.Id == request.TruckId,
                     cancellationToken);
 
@@ -56,8 +63,7 @@ public class DriverAssignmentService
         }
 
         var driverAlreadyAssigned =
-            await _context.DriverAssignments
-                .AnyAsync(
+            await _driverAssignmentRepository.ExistsAsync(
                     x =>
                         x.DriverId == request.DriverId &&
                         x.IsCurrent,
@@ -70,8 +76,7 @@ public class DriverAssignmentService
         }
 
         var truckAlreadyAssigned =
-            await _context.DriverAssignments
-                .AnyAsync(
+            await _driverAssignmentRepository.ExistsAsync(
                     x =>
                         x.TruckId == request.TruckId &&
                         x.IsCurrent,
@@ -84,19 +89,15 @@ public class DriverAssignmentService
         }
 
         var assignment =
-            DriverAssignmentFactory.Create(
+            new DriverAssignment(
                 request.DriverId,
                 request.TruckId,
                 request.AssignedDate,
                 request.Remarks);
 
-        await _context.DriverAssignments
-            .AddAsync(
-                assignment,
-                cancellationToken);
+        await _driverAssignmentRepository.AddAsync(assignment, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             assignment.Id,
@@ -109,32 +110,12 @@ public class DriverAssignmentService
          PagedRequest request,
          CancellationToken cancellationToken)
     {
-        var query =
-            _context.DriverAssignments
-                .AsNoTracking()
-                .Include(x => x.Driver)
-                .Include(x => x.Truck);
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var assignments =
-            await query
-                .OrderByDescending(
-                    x => x.AssignedDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _driverAssignmentRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<DriverAssignmentDto>>(
-                assignments);
+                page.Items);
 
         var result =
             new PagedResult<DriverAssignmentDto>
@@ -147,7 +128,7 @@ public class DriverAssignmentService
                     request.PageSize,
 
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -161,13 +142,7 @@ public class DriverAssignmentService
             CancellationToken cancellationToken)
     {
         var assignment =
-            await _context.DriverAssignments
-                .AsNoTracking()
-                .Include(x => x.Driver)
-                .Include(x => x.Truck)
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _driverAssignmentRepository.GetDetailsAsync(id, cancellationToken);
 
         if (assignment is null)
         {
@@ -194,10 +169,7 @@ public class DriverAssignmentService
         CancellationToken cancellationToken)
     {
         var assignment =
-            await _context.DriverAssignments
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _driverAssignmentRepository.GetByIdAsync(id, cancellationToken);
 
         if (assignment is null)
         {
@@ -218,8 +190,7 @@ public class DriverAssignmentService
                 request.Remarks);
         }
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -231,10 +202,7 @@ public class DriverAssignmentService
         CancellationToken cancellationToken)
     {
         var assignment =
-            await _context.DriverAssignments
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _driverAssignmentRepository.GetByIdAsync(id, cancellationToken);
 
         if (assignment is null)
         {
@@ -245,8 +213,7 @@ public class DriverAssignmentService
 
         assignment.SoftDelete();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

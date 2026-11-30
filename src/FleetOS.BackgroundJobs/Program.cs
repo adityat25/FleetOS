@@ -24,11 +24,6 @@ builder.Services.AddHangfireServer();
 
 var app = builder.Build();
 
-app.UseHangfireDashboard("/hangfire");
-
 app.RegisterRecurringJobs();
-
-app.MapGet("/",
-    () => Results.Redirect("/hangfire"));
 
 app.Run();

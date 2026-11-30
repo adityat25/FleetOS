@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Enums;
+﻿using FleetOS.Application.Authentication;
+using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Trucks.DTOs;
 
@@ -53,6 +54,7 @@ public class ServiceHistoryDto
         set;
     }
 
+    [OperationalCost]
     public decimal ServiceCost
     {
         get;
@@ -73,6 +75,7 @@ public class ServiceHistoryDto
         set;
     }
 
+    [OperationalCost]
     public string? InvoiceNumber
     {
         get;

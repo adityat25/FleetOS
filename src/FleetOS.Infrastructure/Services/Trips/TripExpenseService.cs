@@ -5,24 +5,29 @@ using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Application.Features.Trips.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories.Trips;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Trips;
 
 public sealed class TripExpenseService
     : ITripExpenseService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Trip> _trips;
+    private readonly ITripExpenseRepository _tripExpenseRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public TripExpenseService(
-        FleetDbContext context,
+        IRepository<Trip> trips,
+        ITripExpenseRepository tripExpenseRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trips = trips;
+        _tripExpenseRepository = tripExpenseRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -33,12 +38,7 @@ public sealed class TripExpenseService
             CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.TripId,
-                    cancellationToken);
+            await _trips.GetByIdAsync(request.TripId, cancellationToken);
 
         if (trip is null)
         {
@@ -59,7 +59,7 @@ public sealed class TripExpenseService
         }
 
         var expense =
-            TripExpenseFactory.Create(
+            new TripExpense(
                 request.TripId,
                 request.ExpenseType,
                 request.ExpenseDate,
@@ -67,25 +67,12 @@ public sealed class TripExpenseService
                 request.Description,
                 request.ReceiptNumber);
 
-        await _context.TripExpenses
-            .AddAsync(
-                expense,
-                cancellationToken);
+        await _tripExpenseRepository.AddAsync(expense, cancellationToken);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         expense =
-            await _context
-                .TripExpenses
-                .Include(
-                    x => x.Trip)
-                .FirstAsync(
-                    x =>
-                        x.Id ==
-                        expense.Id,
-                    cancellationToken);
+            await _tripExpenseRepository.GetRequiredWithTripAsync(expense.Id, cancellationToken);
 
         return Result<
             TripExpenseDto>
@@ -105,33 +92,12 @@ public sealed class TripExpenseService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.TripExpenses
-                .AsNoTracking()
-                .Include(
-                    x => x.Trip);
-
-        var totalRecords =
-            await query
-                .CountAsync(
-                    cancellationToken);
-
-        var expenses =
-            await query
-                .OrderByDescending(
-                    x => x.ExpenseDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _tripExpenseRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<TripExpenseDto>>(
-                    expenses);
+                    page.Items);
 
         return Result<
             PagedResult<
@@ -146,7 +112,7 @@ public sealed class TripExpenseService
                     PageSize =
                         request.PageSize,
                     TotalRecords =
-                        totalRecords
+                        page.TotalRecords
                 });
     }
 
@@ -159,19 +125,7 @@ public sealed class TripExpenseService
             CancellationToken cancellationToken)
     {
         var expenses =
-            await _context
-                .TripExpenses
-                .AsNoTracking()
-                .Include(
-                    x => x.Trip)
-                .Where(
-                    x =>
-                        x.TripId ==
-                        tripId)
-                .OrderByDescending(
-                    x => x.ExpenseDate)
-                .ToListAsync(
-                    cancellationToken);
+            await _tripExpenseRepository.ListByTripAsync(tripId, cancellationToken);
 
         return Result<
             List<
@@ -191,14 +145,7 @@ public sealed class TripExpenseService
             CancellationToken cancellationToken)
     {
         var expense =
-            await _context
-                .TripExpenses
-                .Include(
-                    x => x.Trip)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _tripExpenseRepository.GetWithTripAsync(id, cancellationToken);
 
         if (expense is null)
         {
@@ -224,12 +171,7 @@ public sealed class TripExpenseService
             CancellationToken cancellationToken)
     {
         var expense =
-            await _context
-                .TripExpenses
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _tripExpenseRepository.GetByIdAsync(id, cancellationToken);
 
         if (expense is null)
         {
@@ -245,9 +187,7 @@ public sealed class TripExpenseService
             request.Description,
             request.ReceiptNumber);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -260,12 +200,7 @@ public sealed class TripExpenseService
             CancellationToken cancellationToken)
     {
         var expense =
-            await _context
-                .TripExpenses
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _tripExpenseRepository.GetByIdAsync(id, cancellationToken);
 
         if (expense is null)
         {
@@ -276,9 +211,7 @@ public sealed class TripExpenseService
 
         expense.SoftDelete();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

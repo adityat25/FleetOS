@@ -84,7 +84,7 @@ public sealed class ServiceHistory : BaseEntity<Guid>
     {
     }
 
-    internal ServiceHistory(
+    public ServiceHistory(
         Guid truckId,
         Guid? truckOdometerHistoryId,
         DateTime serviceDate,
@@ -96,8 +96,26 @@ public sealed class ServiceHistory : BaseEntity<Guid>
         long? nextServiceKm,
         string? invoiceNumber,
         string? remarks,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (truckId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Truck is required.");
+        }
+
+        if (serviceCost < 0)
+        {
+            throw new ArgumentException(
+                "Invalid service cost.");
+        }
+
+        if (nextServiceKm < 0)
+        {
+            throw new ArgumentException(
+                "Invalid next service KM.");
+        }
+
         Id = Guid.NewGuid();
 
         TruckId = truckId;

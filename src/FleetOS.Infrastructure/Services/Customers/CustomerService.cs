@@ -5,22 +5,24 @@ using FleetOS.Application.Features.Customers.DTOs;
 using FleetOS.Application.Features.Customers.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Customers;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Customers;
 
 namespace FleetOS.Infrastructure.Services.Customers;
 
 public class CustomerService : ICustomerService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Customer> _customers;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public CustomerService(
-        FleetDbContext context,
+        IRepository<Customer> customers,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _customers = customers;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -29,8 +31,7 @@ public class CustomerService : ICustomerService
         CancellationToken cancellationToken)
     {
         var exists =
-            await _context.Customers
-                .AnyAsync(
+            await _customers.ExistsAsync(
                     x =>
                         x.CustomerCode ==
                         request.CustomerCode,
@@ -44,7 +45,7 @@ public class CustomerService : ICustomerService
         }
 
         var customer =
-            CustomerFactory.Create(
+            new Customer(
                 request.CustomerCode,
                 request.CustomerName,
                 request.CustomerType);
@@ -64,13 +65,9 @@ public class CustomerService : ICustomerService
             request.CreditLimit,
             request.Notes);
 
-        await _context.Customers
-            .AddAsync(
-                customer,
-                cancellationToken);
+        await _customers.AddAsync(customer, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             customer.Id,
@@ -83,30 +80,12 @@ public class CustomerService : ICustomerService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.Customers
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var customers =
-            await query
-                .OrderBy(
-                    x => x.CustomerCode)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _customers.GetPageAsync(request, x => x.CustomerCode, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<CustomerDto>>(
-                customers);
+                page.Items);
 
         var result =
             new PagedResult<CustomerDto>
@@ -119,7 +98,7 @@ public class CustomerService : ICustomerService
                     request.PageSize,
 
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -133,11 +112,7 @@ public class CustomerService : ICustomerService
             CancellationToken cancellationToken)
     {
         var customer =
-            await _context.Customers
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _customers.GetReadOnlyByIdAsync(id, cancellationToken);
 
         if (customer is null)
         {
@@ -161,10 +136,7 @@ public class CustomerService : ICustomerService
         CancellationToken cancellationToken)
     {
         var customer =
-            await _context.Customers
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _customers.GetByIdAsync(id, cancellationToken);
 
         if (customer is null)
         {
@@ -188,8 +160,7 @@ public class CustomerService : ICustomerService
             request.CreditLimit,
             request.Notes);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -201,10 +172,7 @@ public class CustomerService : ICustomerService
         CancellationToken cancellationToken)
     {
         var customer =
-            await _context.Customers
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _customers.GetByIdAsync(id, cancellationToken);
 
         if (customer is null)
         {
@@ -215,8 +183,7 @@ public class CustomerService : ICustomerService
 
         customer.SoftDelete();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

@@ -46,7 +46,7 @@ public sealed class PaymentAllocation
     {
     }
 
-    internal PaymentAllocation(
+    public PaymentAllocation(
         Guid paymentId,
         Guid invoiceId,
         decimal allocatedAmount,

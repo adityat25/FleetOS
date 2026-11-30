@@ -5,23 +5,28 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Trucks;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.Infrastructure.Services.Trucks;
 
 public class TruckDocumentService
     : ITruckDocumentService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly ITruckDocumentRepository _truckDocumentRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public TruckDocumentService(
-        FleetDbContext context,
+        IRepository<Truck> trucks,
+        ITruckDocumentRepository truckDocumentRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trucks = trucks;
+        _truckDocumentRepository = truckDocumentRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -30,8 +35,7 @@ public class TruckDocumentService
         CancellationToken cancellationToken)
     {
         var truckExists =
-            await _context.Trucks
-                .AnyAsync(
+            await _trucks.ExistsAsync(
                     x => x.Id == request.TruckId,
                     cancellationToken);
 
@@ -43,7 +47,7 @@ public class TruckDocumentService
         }
 
         var document =
-            TruckDocumentFactory.Create(
+            new TruckDocument(
                 request.TruckId,
                 request.DocumentType,
                 request.DocumentNumber,
@@ -51,13 +55,9 @@ public class TruckDocumentService
                 request.ExpiryDate,
                 request.DocumentFilePath);
 
-        await _context.TruckDocuments
-            .AddAsync(
-                document,
-                cancellationToken);
+        await _truckDocumentRepository.AddAsync(document, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             document.Id,
@@ -70,29 +70,12 @@ public class TruckDocumentService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.TruckDocuments
-                .Include(x => x.Truck)
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var documents =
-            await query
-                .OrderBy(x => x.ExpiryDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _truckDocumentRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<TruckDocumentDto>>(
-                documents);
+                page.Items);
 
         var result =
             new PagedResult<TruckDocumentDto>
@@ -103,7 +86,7 @@ public class TruckDocumentService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -117,12 +100,7 @@ public class TruckDocumentService
             CancellationToken cancellationToken)
     {
         var document =
-            await _context.TruckDocuments
-                .Include(x => x.Truck)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckDocumentRepository.GetDetailsAsync(id, cancellationToken);
 
         if (document is null)
         {
@@ -147,10 +125,7 @@ public class TruckDocumentService
         CancellationToken cancellationToken)
     {
         var document =
-            await _context.TruckDocuments
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckDocumentRepository.GetByIdAsync(id, cancellationToken);
 
         if (document is null)
         {
@@ -168,8 +143,7 @@ public class TruckDocumentService
         document.ChangeCurrentStatus(
             request.IsCurrent);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -181,10 +155,7 @@ public class TruckDocumentService
         CancellationToken cancellationToken)
     {
         var document =
-            await _context.TruckDocuments
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckDocumentRepository.GetByIdAsync(id, cancellationToken);
 
         if (document is null)
         {
@@ -195,8 +166,7 @@ public class TruckDocumentService
 
         document.MarkAsDeleted();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

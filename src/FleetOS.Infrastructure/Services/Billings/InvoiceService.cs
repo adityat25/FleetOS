@@ -6,24 +6,30 @@ using FleetOS.Application.Features.Billings.DTOs;
 using FleetOS.Application.Features.Billings.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Billings;
+using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories.Billings;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services;
 
 public sealed class InvoiceService
     : IInvoiceService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Trip> _trips;
+    private readonly IInvoiceRepository _invoiceRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public InvoiceService(
-        FleetDbContext context,
+        IRepository<Trip> trips,
+        IInvoiceRepository invoiceRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trips = trips;
+        _invoiceRepository = invoiceRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -33,12 +39,7 @@ public sealed class InvoiceService
             CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.TripId,
-                    cancellationToken);
+            await _trips.GetByIdAsync(request.TripId, cancellationToken);
 
         if (trip is null)
         {
@@ -55,8 +56,7 @@ public sealed class InvoiceService
         }
 
         var exists =
-            await _context.Invoices
-                .AnyAsync(
+            await _invoiceRepository.ExistsAsync(
                     x =>
                         x.TripId ==
                         request.TripId,
@@ -73,7 +73,7 @@ public sealed class InvoiceService
             $"INV-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
         var invoice =
-            InvoiceFactory.Create(
+            new Invoice(
                 trip.Id,
                 trip.CustomerId,
                 invoiceNumber,
@@ -83,13 +83,9 @@ public sealed class InvoiceService
                 request.GSTAmount,
                 request.Remarks);
 
-        await _context.Invoices
-            .AddAsync(
-                invoice,
-                cancellationToken);
+        await _invoiceRepository.AddAsync(invoice, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             invoice.Id,
@@ -103,32 +99,12 @@ public sealed class InvoiceService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.Invoices
-                .AsNoTracking()
-                .Include(x => x.Customer)
-                .Include(x => x.Trip);
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var invoices =
-            await query
-                .OrderByDescending(
-                    x => x.InvoiceDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _invoiceRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<InvoiceDto>>(
-                invoices);
+                page.Items);
 
         var result =
             new PagedResult<InvoiceDto>
@@ -139,7 +115,7 @@ public sealed class InvoiceService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -154,16 +130,7 @@ public sealed class InvoiceService
             CancellationToken cancellationToken)
     {
         var invoice =
-            await _context.Invoices
-                .AsNoTracking()
-                .Include(x => x.Customer)
-                .Include(x => x.Trip)
-                .Include(
-                    x => x.PaymentAllocations)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _invoiceRepository.GetDetailsAsync(id, cancellationToken);
 
         if (invoice is null)
         {
@@ -191,11 +158,7 @@ public sealed class InvoiceService
             CancellationToken cancellationToken)
     {
         var invoice =
-            await _context.Invoices
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _invoiceRepository.GetByIdAsync(id, cancellationToken);
 
         if (invoice is null)
         {
@@ -217,8 +180,7 @@ public sealed class InvoiceService
             request.GSTAmount,
             request.Remarks);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -231,11 +193,7 @@ public sealed class InvoiceService
             CancellationToken cancellationToken)
     {
         var invoice =
-            await _context.Invoices
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _invoiceRepository.GetByIdAsync(id, cancellationToken);
 
         if (invoice is null)
         {
@@ -253,8 +211,7 @@ public sealed class InvoiceService
 
         invoice.SoftDelete();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

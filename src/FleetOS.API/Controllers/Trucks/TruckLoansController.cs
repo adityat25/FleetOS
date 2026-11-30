@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FleetOS.API.Controllers.Trucks;
 
 
+[Authorize(Policy = FleetPermissions.Billing)]
 public class TruckLoansController
 : BaseController
 {

@@ -71,7 +71,7 @@ public sealed class Truck : BaseEntity<Guid>
     {
     }
 
-    internal Truck(
+    public Truck(
         TruckOwnershipTypeEnum ownershipType,
         string truckNumber,
         string registrationNumber,
@@ -85,8 +85,37 @@ public sealed class Truck : BaseEntity<Guid>
         decimal capacityTon,
         DateOnly? purchaseDate,
         decimal purchasePrice,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (string.IsNullOrWhiteSpace(truckNumber))
+        {
+            throw new ArgumentException(
+                "Truck number is required.",
+                nameof(truckNumber));
+        }
+
+        if (string.IsNullOrWhiteSpace(registrationNumber))
+        {
+            throw new ArgumentException(
+                "Registration number is required.",
+                nameof(registrationNumber));
+        }
+
+        if (capacityTon <= 0)
+        {
+            throw new ArgumentException(
+                "Capacity must be greater than zero.",
+                nameof(capacityTon));
+        }
+
+        if (manufacturingYear < 1990 ||
+            manufacturingYear > DateTime.UtcNow.Year + 1)
+        {
+            throw new ArgumentException(
+                "Invalid manufacturing year.",
+                nameof(manufacturingYear));
+        }
+
         Id = Guid.NewGuid();
 
         OwnershipType = ownershipType;

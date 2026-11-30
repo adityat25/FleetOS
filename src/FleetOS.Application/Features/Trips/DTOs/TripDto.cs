@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Enums;
+﻿using FleetOS.Application.Authentication;
+using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Trips.DTOs;
 
@@ -30,9 +31,12 @@ public class TripDto
 
     public string DestinationLocation { get; set; } = null!;
 
+    [OperationalCost]
     public decimal FreightAmount { get; set; }
 
+    [OperationalCost]
     public decimal AdvanceAmount { get; set; }
 
+    [OperationalCost]
     public decimal BalanceAmount { get; set; }
 }

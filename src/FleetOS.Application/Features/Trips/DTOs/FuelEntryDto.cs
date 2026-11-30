@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Enums;
+﻿using FleetOS.Application.Authentication;
+using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Trips.DTOs
 {
@@ -51,24 +52,28 @@ namespace FleetOS.Application.Features.Trips.DTOs
             set;
         }
 
+        [OperationalCost]
         public decimal RatePerLiter
         {
             get;
             set;
         }
 
+        [OperationalCost]
         public decimal TotalAmount
         {
             get;
             set;
         }
 
+        [OperationalCost]
         public PaymentModeEnum PaymentMode
         {
             get;
             set;
         }
 
+        [OperationalCost]
         public string? ReferenceNumber
         {
             get;

@@ -21,13 +21,13 @@ public class ExpenseForecast : BaseEntity<Guid>
     private ExpenseForecast()
     {
     }
-    internal ExpenseForecast(
-    Guid truckId,
-    int forecastYear,
-    int forecastMonth,
-    decimal predictedExpense,
-    decimal confidenceScore,
-    string? createdBy)
+    public ExpenseForecast(
+        Guid truckId,
+        int forecastYear,
+        int forecastMonth,
+        decimal predictedExpense,
+        decimal confidenceScore,
+        string? createdBy)
     {
         Id = Guid.NewGuid();
 

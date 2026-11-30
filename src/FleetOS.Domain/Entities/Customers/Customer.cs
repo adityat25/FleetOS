@@ -54,12 +54,20 @@ public sealed class Customer : BaseEntity<Guid>
     {
     }
 
-    internal Customer(
+    public Customer(
         string customerCode,
         string customerName,
         CustomerTypeEnum customerType,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (string.IsNullOrWhiteSpace(customerCode))
+            throw new ArgumentException(
+                "Customer code is required.");
+
+        if (string.IsNullOrWhiteSpace(customerName))
+            throw new ArgumentException(
+                "Customer name is required.");
+
         Id = Guid.NewGuid();
 
         CustomerCode = customerCode;

@@ -32,7 +32,7 @@ public sealed class TruckOdometerHistory : BaseEntity<Guid>
 
     private TruckOdometerHistory() { }
 
-    internal TruckOdometerHistory(
+    public TruckOdometerHistory(
         Guid truckId,
         DateTime readingDate,
         long odometerReading,
@@ -40,6 +40,18 @@ public sealed class TruckOdometerHistory : BaseEntity<Guid>
         string? remarks,
         string? createdBy)
     {
+        if (truckId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Truck is required.");
+        }
+
+        if (odometerReading <= 0)
+        {
+            throw new ArgumentException(
+                "Invalid odometer reading.");
+        }
+
         Id = Guid.NewGuid();
 
         TruckId = truckId;

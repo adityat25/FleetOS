@@ -44,7 +44,7 @@ public sealed class TruckLoan : BaseEntity<Guid>
     {
     }
 
-    internal TruckLoan(
+    public TruckLoan(
         Guid truckId,
         string loanProvider,
         decimal loanAmount,
@@ -53,8 +53,14 @@ public sealed class TruckLoan : BaseEntity<Guid>
         decimal emiAmount,
         DateOnly loanStartDate,
         DateOnly loanEndDate,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (truckId == Guid.Empty)
+            throw new ArgumentException();
+
+        if (loanAmount <= 0)
+            throw new ArgumentException();
+
         Id = Guid.NewGuid();
 
         TruckId = truckId;

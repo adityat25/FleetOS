@@ -1,38 +1,40 @@
-﻿using FleetOS.BackgroundJobs.Interfaces;
-using FleetOS.Domain.Factories.Analytics;
+﻿using FleetOS.Application.Repositories;
+using FleetOS.BackgroundJobs.Interfaces;
+using FleetOS.Domain.Entities.Analytics;
+using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Enums;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.BackgroundJobs.Services;
 
 public sealed class DriverScoreService
     : IDriverScoreService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Driver> _drivers;
+    private readonly ITripRepository _tripRepository;
+    private readonly IRepository<DriverScore> _driverScores;
+    private readonly IUnitOfWork _unitOfWork;
 
     public DriverScoreService(
-        FleetDbContext context)
+        IRepository<Driver> drivers,
+        ITripRepository tripRepository,
+        IRepository<DriverScore> driverScores,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
+        _drivers = drivers;
+        _tripRepository = tripRepository;
+        _driverScores = driverScores;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task CalculateScoresAsync()
     {
         var drivers =
-            await _context.Drivers
-                .ToListAsync();
+            await _drivers.ListAsync();
 
         foreach (var driver in drivers)
         {
             var trips =
-                await _context.Trips
-                    .Include(x =>
-                        x.TruckBreakdowns)
-                    .Where(x =>
-                        x.DriverId ==
-                        driver.Id)
-                    .ToListAsync();
+                await _tripRepository.ListWithBreakdownsByDriverAsync(driver.Id);
 
             var tripsCompleted =
                 trips.Count(x =>
@@ -72,15 +74,14 @@ public sealed class DriverScoreService
                     fuelEfficiency);
 
             var existingScore =
-                await _context.DriverScores
-                    .FirstOrDefaultAsync(x =>
+                await _driverScores.FindAsync(x =>
                         x.DriverId ==
                         driver.Id);
 
             if (existingScore is null)
             {
                 var driverScore =
-                    DriverScoreFactory.Create(
+                    new DriverScore(
                         driver.Id,
                         tripsCompleted,
                         revenueGenerated,
@@ -89,8 +90,7 @@ public sealed class DriverScoreService
                         score,
                         "System");
 
-                _context.DriverScores
-                    .Add(driverScore);
+                await _driverScores.AddAsync(driverScore);
             }
             else
             {
@@ -104,7 +104,7 @@ public sealed class DriverScoreService
             }
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
     }
 
     private static decimal CalculateScore(

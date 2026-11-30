@@ -1,3 +1,4 @@
+using FleetOS.Application.Authentication;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Drivers.DTOs;
@@ -20,6 +21,7 @@ public class DriverDto
 
     public DateOnly JoiningDate { get; set; }
 
+    [OperationalCost]
     public decimal Salary { get; set; }
 
     public string? EmergencyContactName { get; set; }

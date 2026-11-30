@@ -1,4 +1,6 @@
-﻿namespace FleetOS.Application.Features.Dashboard.DTOs;
+﻿using FleetOS.Application.Authentication;
+
+namespace FleetOS.Application.Features.Dashboard.DTOs;
 
 public sealed class DashboardSummaryDto
 {
@@ -14,6 +16,7 @@ public sealed class DashboardSummaryDto
         set;
     } = new();
 
+    [OperationalCost]
     public DashboardFinancialSummaryDto Financial
     {
         get;

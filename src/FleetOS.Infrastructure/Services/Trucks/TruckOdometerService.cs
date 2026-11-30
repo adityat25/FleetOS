@@ -6,24 +6,29 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Trucks;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.Infrastructure.Services.Trucks;
 
 public sealed class TruckOdometerService
     : ITruckOdometerService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly ITruckOdometerHistoryRepository _truckOdometerHistoryRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
     private readonly IMapper _mapper;
 
     public TruckOdometerService(
-        FleetDbContext context,
+        IRepository<Truck> trucks,
+        ITruckOdometerHistoryRepository truckOdometerHistoryRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trucks = trucks;
+        _truckOdometerHistoryRepository = truckOdometerHistoryRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -33,12 +38,7 @@ public sealed class TruckOdometerService
             CancellationToken cancellationToken)
     {
         var truck =
-            await _context.Trucks
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.TruckId,
-                    cancellationToken);
+            await _trucks.GetByIdAsync(request.TruckId, cancellationToken);
 
         if (truck is null)
         {
@@ -49,17 +49,7 @@ public sealed class TruckOdometerService
         }
 
         var lastReading =
-            await _context
-                .TruckOdometerHistories
-                .Where(
-                    x =>
-                        x.TruckId ==
-                        request.TruckId)
-                .OrderByDescending(
-                    x =>
-                        x.ReadingDate)
-                .FirstOrDefaultAsync(
-                    cancellationToken);
+            await _truckOdometerHistoryRepository.GetLatestForTruckAsync(request.TruckId, cancellationToken);
 
         if (lastReading is not null &&
             request.OdometerReading <
@@ -71,8 +61,7 @@ public sealed class TruckOdometerService
         }
 
         var odometer =
-     TruckOdometerHistoryFactory
-         .Create(
+     new TruckOdometerHistory(
              request.TruckId,
              request.ReadingDate,
              request.OdometerReading,
@@ -80,15 +69,9 @@ public sealed class TruckOdometerService
              request.Remarks,
              null);
 
-        await _context
-            .TruckOdometerHistories
-            .AddAsync(
-                odometer,
-                cancellationToken);
+        await _truckOdometerHistoryRepository.AddAsync(odometer, cancellationToken);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             odometer.Id,
@@ -104,36 +87,13 @@ public sealed class TruckOdometerService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context
-                .TruckOdometerHistories
-                .AsNoTracking()
-                .Include(
-                    x => x.Truck);
-
-        var totalRecords =
-            await query
-                .CountAsync(
-                    cancellationToken);
-
-        var entities =
-            await query
-                .OrderByDescending(
-                    x =>
-                        x.ReadingDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _truckOdometerHistoryRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<
                     TruckOdometerDto>>(
-                        entities);
+                        page.Items);
 
         var result =
             new PagedResult<
@@ -145,7 +105,7 @@ public sealed class TruckOdometerService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -162,15 +122,7 @@ public sealed class TruckOdometerService
             CancellationToken cancellationToken)
     {
         var entity =
-            await _context
-                .TruckOdometerHistories
-                .AsNoTracking()
-                .Include(
-                    x => x.Truck)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _truckOdometerHistoryRepository.GetDetailsAsync(id, cancellationToken);
 
         if (entity is null)
         {
@@ -198,12 +150,7 @@ public sealed class TruckOdometerService
             CancellationToken cancellationToken)
     {
         var entity =
-            await _context
-                .TruckOdometerHistories
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _truckOdometerHistoryRepository.GetByIdAsync(id, cancellationToken);
 
         if (entity is null)
         {
@@ -214,18 +161,7 @@ public sealed class TruckOdometerService
         }
 
         var lastReading =
-            await _context
-                .TruckOdometerHistories
-                .Where(
-                    x =>
-                        x.TruckId ==
-                        entity.TruckId &&
-                        x.Id != id)
-                .OrderByDescending(
-                    x =>
-                        x.ReadingDate)
-                .FirstOrDefaultAsync(
-                    cancellationToken);
+            await _truckOdometerHistoryRepository.GetLatestOtherReadingAsync(entity.TruckId, id, cancellationToken);
 
         if (lastReading is not null &&
             request.OdometerReading <
@@ -243,9 +179,7 @@ public sealed class TruckOdometerService
             request.Remarks,
             null);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -258,12 +192,7 @@ public sealed class TruckOdometerService
             CancellationToken cancellationToken)
     {
         var entity =
-            await _context
-                .TruckOdometerHistories
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _truckOdometerHistoryRepository.GetByIdAsync(id, cancellationToken);
 
         if (entity is null)
         {
@@ -275,9 +204,7 @@ public sealed class TruckOdometerService
 
         entity.SoftDelete();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

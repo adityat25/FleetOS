@@ -5,24 +5,30 @@ using FleetOS.Application.Features.Billings.DTOs;
 using FleetOS.Application.Features.Billings.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Billings;
+using FleetOS.Domain.Entities.Customers;
 
 namespace FleetOS.Infrastructure.Services.Billings;
 
 public sealed class PaymentService
     : IPaymentService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Customer> _customers;
+    private readonly IPaymentRepository _paymentRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
     private readonly IMapper _mapper;
 
     public PaymentService(
-        FleetDbContext context,
+        IRepository<Customer> customers,
+        IPaymentRepository paymentRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _customers = customers;
+        _paymentRepository = paymentRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -32,12 +38,7 @@ public sealed class PaymentService
             CancellationToken cancellationToken)
     {
         var customer =
-            await _context.Customers
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.CustomerId,
-                    cancellationToken);
+            await _customers.GetByIdAsync(request.CustomerId, cancellationToken);
 
         if (customer is null)
         {
@@ -51,7 +52,7 @@ public sealed class PaymentService
             $"PAY-{DateTime.UtcNow:yyyyMMddHHmmss}";
 
         var payment =
-            PaymentFactory.Create(
+            new Payment(
                 request.CustomerId,
                 paymentNumber,
                 request.PaymentDate,
@@ -60,13 +61,9 @@ public sealed class PaymentService
                 request.ReferenceNumber,
                 request.Remarks);
 
-        await _context.Payments
-            .AddAsync(
-                payment,
-                cancellationToken);
+        await _paymentRepository.AddAsync(payment, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             payment.Id,
@@ -80,32 +77,12 @@ public sealed class PaymentService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.Payments
-                .AsNoTracking()
-                .Include(
-                    x => x.Customer);
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var payments =
-            await query
-                .OrderByDescending(
-                    x => x.PaymentDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _paymentRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<PaymentDto>>(
-                payments);
+                page.Items);
 
         var result =
             new PagedResult<
@@ -117,7 +94,7 @@ public sealed class PaymentService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -133,16 +110,7 @@ public sealed class PaymentService
             CancellationToken cancellationToken)
     {
         var payment =
-            await _context.Payments
-                .AsNoTracking()
-                .Include(
-                    x => x.Customer)
-                .Include(
-                    x => x.Allocations)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _paymentRepository.GetDetailsAsync(id, cancellationToken);
 
         if (payment is null)
         {
@@ -170,13 +138,7 @@ public sealed class PaymentService
             CancellationToken cancellationToken)
     {
         var payment =
-            await _context.Payments
-                .Include(
-                    x => x.Allocations)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _paymentRepository.GetWithAllocationsAsync(id, cancellationToken);
 
         if (payment is null)
         {
@@ -201,8 +163,7 @@ public sealed class PaymentService
             request.ReferenceNumber,
             request.Remarks);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -215,13 +176,7 @@ public sealed class PaymentService
             CancellationToken cancellationToken)
     {
         var payment =
-            await _context.Payments
-                .Include(
-                    x => x.Allocations)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _paymentRepository.GetWithAllocationsAsync(id, cancellationToken);
 
         if (payment is null)
         {
@@ -242,8 +197,7 @@ public sealed class PaymentService
 
         payment.SoftDelete();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

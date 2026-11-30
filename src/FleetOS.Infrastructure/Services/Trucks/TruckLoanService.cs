@@ -5,22 +5,27 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Trucks;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.Infrastructure.Services.Trucks;
 
 public class TruckLoanService : ITruckLoanService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly ITruckLoanRepository _truckLoanRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public TruckLoanService(
-        FleetDbContext context,
+        IRepository<Truck> trucks,
+        ITruckLoanRepository truckLoanRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trucks = trucks;
+        _truckLoanRepository = truckLoanRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -29,8 +34,7 @@ public class TruckLoanService : ITruckLoanService
         CancellationToken cancellationToken)
     {
         var truckExists =
-            await _context.Trucks
-                .AnyAsync(
+            await _trucks.ExistsAsync(
                     x => x.Id == request.TruckId,
                     cancellationToken);
 
@@ -42,7 +46,7 @@ public class TruckLoanService : ITruckLoanService
         }
 
         var loan =
-            TruckLoanFactory.Create(
+            new TruckLoan(
                 request.TruckId,
                 request.LoanProvider,
                 request.LoanAmount,
@@ -52,12 +56,9 @@ public class TruckLoanService : ITruckLoanService
                 request.LoanStartDate,
                 request.LoanEndDate);
 
-        await _context.TruckLoans.AddAsync(
-            loan,
-            cancellationToken);
+        await _truckLoanRepository.AddAsync(loan, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             loan.Id,
@@ -70,29 +71,11 @@ public class TruckLoanService : ITruckLoanService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.TruckLoans
-                .Include(x => x.Truck)
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var loans =
-            await query
-                .OrderByDescending(
-                    x => x.LoanStartDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _truckLoanRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<List<TruckLoanDto>>(
-                loans);
+                page.Items);
 
         return Result<PagedResult<TruckLoanDto>>
             .Ok(
@@ -104,7 +87,7 @@ public class TruckLoanService : ITruckLoanService
                     PageSize =
                         request.PageSize,
                     TotalRecords =
-                        totalRecords
+                        page.TotalRecords
                 });
     }
 
@@ -114,12 +97,7 @@ public class TruckLoanService : ITruckLoanService
             CancellationToken cancellationToken)
     {
         var loan =
-            await _context.TruckLoans
-                .Include(x => x.Truck)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckLoanRepository.GetDetailsAsync(id, cancellationToken);
 
         if (loan is null)
         {
@@ -140,10 +118,7 @@ public class TruckLoanService : ITruckLoanService
         CancellationToken cancellationToken)
     {
         var loan =
-            await _context.TruckLoans
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckLoanRepository.GetByIdAsync(id, cancellationToken);
 
         if (loan is null)
         {
@@ -161,8 +136,7 @@ public class TruckLoanService : ITruckLoanService
             request.LoanStartDate,
             request.LoanEndDate);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -175,10 +149,7 @@ public class TruckLoanService : ITruckLoanService
         CancellationToken cancellationToken)
     {
         var loan =
-            await _context.TruckLoans
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckLoanRepository.GetByIdAsync(id, cancellationToken);
 
         if (loan is null)
         {
@@ -190,8 +161,7 @@ public class TruckLoanService : ITruckLoanService
         loan.ChangeStatus(
             request.Status);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -203,10 +173,7 @@ public class TruckLoanService : ITruckLoanService
         CancellationToken cancellationToken)
     {
         var loan =
-            await _context.TruckLoans
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _truckLoanRepository.GetByIdAsync(id, cancellationToken);
 
         if (loan is null)
         {
@@ -217,8 +184,7 @@ public class TruckLoanService : ITruckLoanService
 
         loan.SoftDelete();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

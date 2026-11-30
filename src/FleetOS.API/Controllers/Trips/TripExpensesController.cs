@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Application.Features.Trips.Interfaces;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.Trips;
 
+[Authorize(Policy = FleetPermissions.Billing)]
 public sealed class TripExpensesController
     : BaseController
 {

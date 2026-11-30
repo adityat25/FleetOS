@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Enums;
+﻿using FleetOS.Application.Authentication;
+using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Customers.DTOs;
 
@@ -20,7 +21,9 @@ public class CustomerDto
 
     public CustomerTypeEnum CustomerType { get; set; }
 
+    [OperationalCost]
     public int PaymentTermsInDays { get; set; }
 
+    [OperationalCost]
     public decimal CreditLimit { get; set; }
 }

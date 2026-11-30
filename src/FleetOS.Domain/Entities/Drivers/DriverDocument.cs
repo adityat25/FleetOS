@@ -14,7 +14,7 @@ public sealed class DriverDocument : BaseEntity<Guid>
 
     public DateOnly IssueDate { get; private set; }
 
-    public DateOnly ExpiryDate { get; private set; }
+    public DateOnly? ExpiryDate { get; private set; }
 
     public string? DocumentPath { get; private set; }
 
@@ -27,15 +27,28 @@ public sealed class DriverDocument : BaseEntity<Guid>
     {
     }
 
-    internal DriverDocument(
+    public DriverDocument(
         Guid driverId,
         DriverDocumentTypeEnum documentType,
         string documentNumber,
         DateOnly issueDate,
         DateOnly expiryDate,
         string? documentFilePath,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (driverId == Guid.Empty)
+            throw new ArgumentException(
+                "Driver is required.");
+
+        if (string.IsNullOrWhiteSpace(
+                documentNumber))
+            throw new ArgumentException(
+                "Document number is required.");
+
+        if (expiryDate < issueDate)
+            throw new ArgumentException(
+                "Expiry Date is invalid.");
+
         Id = Guid.NewGuid();
 
         DriverId = driverId;
@@ -78,18 +91,12 @@ public sealed class DriverDocument : BaseEntity<Guid>
 
     public bool IsExpired()
     {
-        return ExpiryDate <
-            DateOnly.FromDateTime(
-                DateTime.UtcNow);
+        return ExpiryDate is { } expiryDate && expiryDate < DateOnly.FromDateTime(DateTime.UtcNow);
     }
 
-    public int RemainingDays()
+    public int? RemainingDays()
     {
-        return ExpiryDate.DayNumber
-            - DateOnly
-                .FromDateTime(
-                    DateTime.UtcNow)
-                .DayNumber;
+        return ExpiryDate?.DayNumber - DateOnly.FromDateTime(DateTime.UtcNow).DayNumber;
     }
 
     public void MarkAsDeleted(

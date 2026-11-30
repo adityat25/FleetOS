@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.Trucks;
 
+[Authorize(Policy = FleetPermissions.OperationsRead)]
 public class DriverAssignmentsController : BaseController
 {
     private readonly IDriverAssignmentService
@@ -44,6 +47,7 @@ public class DriverAssignmentsController : BaseController
         return HandleResponse(response);
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPost]
     public async Task<IActionResult> Create(
         CreateDriverAssignmentRequest request,
@@ -69,6 +73,7 @@ public class DriverAssignmentsController : BaseController
             response);
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(
         Guid id,
@@ -85,6 +90,7 @@ public class DriverAssignmentsController : BaseController
         return HandleResponse(response);
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(
         Guid id,

@@ -20,13 +20,37 @@ public sealed class Route : BaseEntity<Guid>
     {
     }
 
-    internal Route(
+    public Route(
         string routeCode,
         string sourceLocation,
         string destinationLocation,
         decimal distanceKm,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (string.IsNullOrWhiteSpace(routeCode))
+        {
+            throw new ArgumentException(
+                "Route code is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(sourceLocation))
+        {
+            throw new ArgumentException(
+                "Source location is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(destinationLocation))
+        {
+            throw new ArgumentException(
+                "Destination location is required.");
+        }
+
+        if (distanceKm <= 0)
+        {
+            throw new ArgumentException(
+                "Distance must be greater than zero.");
+        }
+
         Id = Guid.NewGuid();
 
         RouteCode = routeCode;

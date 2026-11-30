@@ -1,4 +1,6 @@
-﻿namespace FleetOS.Application.Features.Dashboard.DTOs;
+﻿using FleetOS.Application.Authentication;
+
+namespace FleetOS.Application.Features.Dashboard.DTOs;
 
 public sealed class DashboardTripSummaryDto
 {
@@ -20,6 +22,7 @@ public sealed class DashboardTripSummaryDto
         set;
     }
 
+    [OperationalCost]
     public decimal AverageTripProfit
     {
         get;

@@ -1,9 +1,12 @@
-﻿using FleetOS.AI.Interfaces;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.AI.Interfaces;
 using FleetOS.API.Common;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.AI;
 
+[Authorize(Policy = FleetPermissions.Admin)]
 public class AIController : BaseController
 {
     private readonly IChatService _chatService;

@@ -1,0 +1,245 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using FleetOS.AI.Interfaces;
+using FleetOS.Application.Authentication;
+using FleetOS.Infrastructure.Authentication;
+using FleetOS.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
+
+namespace FleetOS.API.Tests;
+
+public sealed class AuthenticationTests
+{
+    [Fact]
+    public async Task StaffCookiesEnforceRolesCsrfAndAccountRevocation()
+    {
+        await using var factory = new AuthApiFactory();
+        try
+        {
+            using var admin = factory.CreateHttpsClient();
+            using var viewer = factory.CreateHttpsClient();
+            using var finance = factory.CreateHttpsClient();
+            using var operations = factory.CreateHttpsClient();
+            const string adminEmail = "admin@example.test";
+            var password = $"Fleet!{Guid.NewGuid():N}9a";
+
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                var bootstrap = await accounts.BootstrapAdminAsync(adminEmail, password, CancellationToken.None);
+                Assert.True(bootstrap.Succeeded, string.Join(", ", bootstrap.Errors.Select(error => error.Description)));
+
+                var identity = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
+                foreach (var type in new[] { typeof(StaffUser), typeof(IdentityRole<Guid>),
+                    typeof(IdentityUserClaim<Guid>), typeof(IdentityRoleClaim<Guid>) })
+                {
+                    Assert.Equal(typeof(Guid), identity.Model.FindEntityType(type)!
+                        .FindPrimaryKey()!.Properties.Single().ClrType);
+                }
+            }
+
+            Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/api/trips")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/hangfire/")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await admin.PostAsJsonAsync("/api/auth/login", new { email = adminEmail, password })).StatusCode);
+
+            await LoginAsync(admin, adminEmail, password);
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/hangfire/")).StatusCode);
+            var roleList = await ReadJsonAsync(await admin.GetAsync("/api/staff/roles"));
+            var roles = roleList.EnumerateArray().ToDictionary(
+                role => role.GetProperty("name").GetString()!,
+                role => role.GetProperty("id").GetGuid());
+            Assert.Equal(4, roles.Count);
+            Assert.All(roles.Values, id => Assert.NotEqual(Guid.Empty, id));
+
+            var viewerId = await InviteAndSignInAsync(admin, viewer, "viewer@example.test", roles[FleetRoles.Viewer], password);
+            await InviteAndSignInAsync(admin, finance, "finance@example.test", roles[FleetRoles.Finance], password);
+            await InviteAndSignInAsync(admin, operations, "ops@example.test", roles[FleetRoles.Operations], password);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/invoices")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/staff")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/hangfire/")).StatusCode);
+            using var forbidden = await SendAsync(viewer, HttpMethod.Post, "/api/customers", new { });
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync("/api/invoices")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/trips")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/invoices")).StatusCode);
+
+            var created = await ReadJsonAsync(await SendAsync(operations, HttpMethod.Post, "/api/customers", new
+            {
+                customerCode = "TEST-01", customerName = "Test Customer", customerType = 1, creditLimit = 500m
+            }));
+            var customerId = created.GetProperty("data").GetGuid();
+            using var update = await SendAsync(operations, HttpMethod.Put, $"/api/customers/{customerId}", new
+            {
+                customerName = "Test Customer", creditLimit = 500m
+            });
+            Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+            var viewerCustomer = (await ReadJsonAsync(await viewer.GetAsync($"/api/customers/{customerId}")))
+                .GetProperty("data");
+            Assert.Equal("Test Customer", viewerCustomer.GetProperty("customerName").GetString());
+            Assert.False(viewerCustomer.TryGetProperty("creditLimit", out _));
+            var opsUser = await ReadJsonAsync(await operations.GetAsync("/api/auth/me"));
+            Assert.Equal(FleetRoles.Operations, opsUser.GetProperty("role").GetString());
+            Assert.Contains(opsUser.GetProperty("permissions").EnumerateArray(),
+                permission => permission.GetString() == FleetPermissions.OperationsWrite);
+
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<FleetDbContext>();
+                var customer = await db.Customers.SingleAsync(entity => entity.Id == customerId);
+                var actorId = opsUser.GetProperty("id").GetGuid().ToString();
+                Assert.Equal(actorId, customer.CreatedBy);
+                Assert.Equal(actorId, customer.UpdatedBy);
+                Assert.Equal(500m, customer.CreditLimit);
+            }
+
+            var adminIdentity = await ReadJsonAsync(await admin.GetAsync("/api/auth/me"));
+            var adminId = adminIdentity.GetProperty("id").GetGuid();
+            using var lastAdmin = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{adminId}",
+                new { roleId = roles[FleetRoles.Admin], isEnabled = false });
+            Assert.Equal(HttpStatusCode.Conflict, lastAdmin.StatusCode);
+
+            using var roleChange = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{viewerId}",
+                new { roleId = roles[FleetRoles.Finance], isEnabled = true });
+            Assert.Equal(HttpStatusCode.NoContent, roleChange.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await viewer.GetAsync("/api/auth/me")).StatusCode);
+            await LoginAsync(viewer, "viewer@example.test", password);
+            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/invoices")).StatusCode);
+
+            using var disable = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{viewerId}",
+                new { roleId = roles[FleetRoles.Finance], isEnabled = false });
+            Assert.Equal(HttpStatusCode.NoContent, disable.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await viewer.GetAsync("/api/invoices")).StatusCode);
+            using var disabledLogin = await SendAsync(viewer, HttpMethod.Post, "/api/auth/login",
+                new { email = "viewer@example.test", password });
+            Assert.Equal(HttpStatusCode.Unauthorized, disabledLogin.StatusCode);
+
+            var financeId = (await ReadJsonAsync(await finance.GetAsync("/api/auth/me"))).GetProperty("id").GetGuid();
+            var passwordSetup = await ReadJsonAsync(await SendAsync(admin, HttpMethod.Post,
+                $"/api/staff/{financeId}/password-setup", null));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await finance.GetAsync("/api/auth/me")).StatusCode);
+            var replacementPassword = $"Fleet!{Guid.NewGuid():N}9b";
+            using var reset = await SendAsync(finance, HttpMethod.Post, "/api/auth/set-password", new
+            {
+                userId = financeId,
+                token = passwordSetup.GetProperty("token").GetString(),
+                password = replacementPassword
+            });
+            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+            using var oldPassword = await SendAsync(finance, HttpMethod.Post, "/api/auth/login",
+                new { email = "finance@example.test", password });
+            Assert.Equal(HttpStatusCode.Unauthorized, oldPassword.StatusCode);
+            await LoginAsync(finance, "finance@example.test", replacementPassword);
+            using var logout = await SendAsync(finance, HttpMethod.Post, "/api/auth/logout", null);
+            Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await finance.GetAsync("/api/auth/me")).StatusCode);
+        }
+        finally
+        {
+            await factory.DeleteTestDatabaseAsync();
+        }
+    }
+
+    private static async Task<Guid> InviteAndSignInAsync(
+        HttpClient admin, HttpClient invitee, string email, Guid roleId, string password)
+    {
+        using var response = await SendAsync(admin, HttpMethod.Post, "/api/staff/invitations", new { email, roleId });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var invitation = await ReadJsonAsync(response);
+        var userId = invitation.GetProperty("userId").GetGuid();
+        Assert.NotEqual(Guid.Empty, userId);
+        var setup = new { userId, token = invitation.GetProperty("token").GetString(), password };
+
+        using var activation = await SendAsync(invitee, HttpMethod.Post, "/api/auth/set-password", setup);
+        Assert.Equal(HttpStatusCode.NoContent, activation.StatusCode);
+        using var replay = await SendAsync(invitee, HttpMethod.Post, "/api/auth/set-password", setup);
+        Assert.Equal(HttpStatusCode.BadRequest, replay.StatusCode);
+        await LoginAsync(invitee, email, password);
+        return userId;
+    }
+
+    private static async Task LoginAsync(HttpClient client, string email, string password)
+    {
+        using var response = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { email, password });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), value =>
+            value.StartsWith("__Host-FleetOS=", StringComparison.Ordinal) &&
+            value.Contains("secure", StringComparison.OrdinalIgnoreCase) &&
+            value.Contains("httponly", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? value)
+    {
+        var csrf = await ReadJsonAsync(await client.GetAsync("/api/auth/csrf"));
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Add("X-CSRF-TOKEN", csrf.GetProperty("token").GetString());
+        if (value is not null)
+            request.Content = JsonContent.Create(value);
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    {
+        using (response)
+        {
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+    }
+
+    private sealed class AuthApiFactory : WebApplicationFactory<Program>
+    {
+        private readonly string connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        {
+            DataSource = Environment.GetEnvironmentVariable("FLEETOS_TEST_SQL_SERVER") ?? @"(localdb)\MSSQLLocalDB",
+            InitialCatalog = $"FleetOS_AuthTests_{Guid.NewGuid():N}",
+            IntegratedSecurity = true,
+            TrustServerCertificate = true
+        }.ConnectionString;
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseEnvironment("Development");
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = connection }));
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IQdrantService>();
+                services.AddSingleton<IQdrantService, NoOpQdrant>();
+            });
+        }
+
+        public HttpClient CreateHttpsClient() => CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false
+        });
+
+        public async Task DeleteTestDatabaseAsync()
+        {
+            await using var db = new FleetDbContext(new DbContextOptionsBuilder<FleetDbContext>()
+                .UseSqlServer(connection).Options);
+            if (await db.Database.CanConnectAsync())
+                await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private sealed class NoOpQdrant : IQdrantService
+    {
+        public Task CreateCollectionsAsync() => Task.CompletedTask;
+
+        public Task StoreAsync(string collection, Guid id, float[] embedding, Dictionary<string, object> payload) =>
+            throw new NotSupportedException();
+
+        public Task<List<string>> SearchAsync(string collection, float[] embedding, int limit = 5) =>
+            throw new NotSupportedException();
+    }
+}

@@ -5,27 +5,34 @@ using FleetOS.Application.Features.Billings.DTOs;
 using FleetOS.Application.Features.Billings.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories.Billings;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Billings;
 
 public sealed class PaymentAllocationService
     : IPaymentAllocationService
 {
-    private readonly FleetDbContext
-        _context;
+    private readonly IPaymentRepository _paymentRepository;
+    private readonly IInvoiceRepository _invoiceRepository;
+    private readonly IPaymentAllocationRepository _paymentAllocationRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
     private readonly IMapper
         _mapper;
 
     public PaymentAllocationService(
-        FleetDbContext context,
+        IPaymentRepository paymentRepository,
+        IInvoiceRepository invoiceRepository,
+        IPaymentAllocationRepository paymentAllocationRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _paymentRepository = paymentRepository;
+        _invoiceRepository = invoiceRepository;
+        _paymentAllocationRepository = paymentAllocationRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -35,14 +42,7 @@ public sealed class PaymentAllocationService
             CancellationToken cancellationToken)
     {
         var payment =
-            await _context.Payments
-                .Include(
-                    x => x.Allocations)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.PaymentId,
-                    cancellationToken);
+            await _paymentRepository.GetWithAllocationsAsync(request.PaymentId, cancellationToken);
 
         if (payment is null)
         {
@@ -53,14 +53,7 @@ public sealed class PaymentAllocationService
         }
 
         var invoice =
-            await _context.Invoices
-                .Include(
-                    x => x.PaymentAllocations)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id ==
-                        request.InvoiceId,
-                    cancellationToken);
+            await _invoiceRepository.GetWithAllocationsAsync(request.InvoiceId, cancellationToken);
 
         if (invoice is null)
         {
@@ -113,24 +106,17 @@ public sealed class PaymentAllocationService
         }
 
         var allocation =
-            PaymentAllocationFactory
-                .Create(
+            new PaymentAllocation(
                     request.PaymentId,
                     request.InvoiceId,
                     request.AllocatedAmount,
                     request.Remarks);
 
-        await _context
-    .PaymentAllocations
-    .AddAsync(
-        allocation,
-        cancellationToken);
+        await _paymentAllocationRepository.AddAsync(allocation, cancellationToken);
 
         invoice.RecalculatePaymentStatus();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>
             .Ok(
@@ -147,37 +133,13 @@ public sealed class PaymentAllocationService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context
-                .PaymentAllocations
-                .AsNoTracking()
-                .Include(
-                    x => x.Payment)
-                .Include(
-                    x => x.Invoice);
-
-        var totalRecords =
-            await query
-                .CountAsync(
-                    cancellationToken);
-
-        var allocations =
-            await query
-                .OrderByDescending(
-                    x => x.CreatedAt)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _paymentAllocationRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<
                     PaymentAllocationDto>>(
-                allocations);
+                page.Items);
 
         var result =
             new PagedResult<
@@ -189,7 +151,7 @@ public sealed class PaymentAllocationService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -207,17 +169,7 @@ public sealed class PaymentAllocationService
             CancellationToken cancellationToken)
     {
         var allocation =
-            await _context
-                .PaymentAllocations
-                .AsNoTracking()
-                .Include(
-                    x => x.Payment)
-                .Include(
-                    x => x.Invoice)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _paymentAllocationRepository.GetDetailsAsync(id, cancellationToken);
 
         if (allocation is null)
         {
@@ -254,14 +206,7 @@ public sealed class PaymentAllocationService
             CancellationToken cancellationToken)
     {
         var allocation =
-            await _context
-                .PaymentAllocations
-                .Include(
-                    x => x.Invoice)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _paymentAllocationRepository.GetWithInvoiceAsync(id, cancellationToken);
 
         if (allocation is null)
         {
@@ -278,9 +223,7 @@ public sealed class PaymentAllocationService
             .Invoice
             .RecalculatePaymentStatus();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

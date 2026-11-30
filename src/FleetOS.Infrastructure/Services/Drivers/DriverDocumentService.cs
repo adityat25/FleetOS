@@ -5,23 +5,28 @@ using FleetOS.Application.Features.Drivers.DTOs;
 using FleetOS.Application.Features.Drivers.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Drivers;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Drivers;
 
 namespace FleetOS.Infrastructure.Services.Drivers;
 
 public class DriverDocumentService
     : IDriverDocumentService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Driver> _drivers;
+    private readonly IDriverDocumentRepository _driverDocumentRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public DriverDocumentService(
-        FleetDbContext context,
+        IRepository<Driver> drivers,
+        IDriverDocumentRepository driverDocumentRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _drivers = drivers;
+        _driverDocumentRepository = driverDocumentRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -31,8 +36,7 @@ public class DriverDocumentService
             CancellationToken cancellationToken)
     {
         var driverExists =
-            await _context.Drivers
-                .AnyAsync(
+            await _drivers.ExistsAsync(
                     x =>
                         x.Id ==
                         request.DriverId,
@@ -46,7 +50,7 @@ public class DriverDocumentService
         }
 
         var document =
-            DriverDocumentFactory.Create(
+            new DriverDocument(
                 request.DriverId,
                 request.DocumentType,
                 request.DocumentNumber,
@@ -54,13 +58,9 @@ public class DriverDocumentService
                 request.ExpiryDate,
                 request.DocumentFilePath);
 
-        await _context.DriverDocuments
-            .AddAsync(
-                document,
-                cancellationToken);
+        await _driverDocumentRepository.AddAsync(document, cancellationToken);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             document.Id,
@@ -74,31 +74,12 @@ public class DriverDocumentService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.DriverDocuments
-                .Include(x => x.Driver)
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var documents =
-            await query
-                .OrderBy(
-                    x => x.ExpiryDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _driverDocumentRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<DriverDocumentDto>>(
-                documents);
+                page.Items);
 
         var result =
             new PagedResult<
@@ -110,7 +91,7 @@ public class DriverDocumentService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -126,13 +107,7 @@ public class DriverDocumentService
             CancellationToken cancellationToken)
     {
         var document =
-            await _context.DriverDocuments
-                .Include(
-                    x => x.Driver)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _driverDocumentRepository.GetDetailsAsync(id, cancellationToken);
 
         if (document is null)
         {
@@ -160,10 +135,7 @@ public class DriverDocumentService
             CancellationToken cancellationToken)
     {
         var document =
-            await _context.DriverDocuments
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _driverDocumentRepository.GetByIdAsync(id, cancellationToken);
 
         if (document is null)
         {
@@ -181,8 +153,7 @@ public class DriverDocumentService
         document.ChangeCurrentStatus(
             request.IsCurrent);
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -195,10 +166,7 @@ public class DriverDocumentService
             CancellationToken cancellationToken)
     {
         var document =
-            await _context.DriverDocuments
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _driverDocumentRepository.GetByIdAsync(id, cancellationToken);
 
         if (document is null)
         {
@@ -209,8 +177,7 @@ public class DriverDocumentService
 
         document.MarkAsDeleted();
 
-        await _context.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

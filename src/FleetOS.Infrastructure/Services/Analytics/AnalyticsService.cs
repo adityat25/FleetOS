@@ -1,21 +1,24 @@
 ﻿using FleetOS.Application.Features.Analytics.DTOs;
 using FleetOS.Application.Features.Analytics.Interfaces;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trucks;
 using FleetOS.Domain.Enums;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Analytics;
 
 public sealed class AnalyticsService
     : IAnalyticsService
 {
-    private readonly FleetDbContext _context;
+    private readonly IAnalyticsRepository _analyticsRepository;
+    private readonly IRepository<Truck> _trucks;
 
     public AnalyticsService(
-        FleetDbContext context)
+        IAnalyticsRepository analyticsRepository,
+        IRepository<Truck> trucks)
     {
-        _context = context;
+        _analyticsRepository = analyticsRepository;
+        _trucks = trucks;
     }
 
     public async Task<
@@ -26,30 +29,7 @@ public sealed class AnalyticsService
             CancellationToken cancellationToken)
     {
         var data =
-            await _context.Trucks
-                .AsNoTracking()
-                .Select(
-                    x =>
-                        new FuelConsumptionDto
-                        {
-                            TruckId =
-                                x.Id,
-
-                            TruckNumber =
-                                x.TruckNumber,
-
-                            TotalDistanceKm =
-                                x.Trips.Sum(
-                                    y =>
-                                        y.ActualDistanceKm),
-
-                            TotalFuelLiters =
-                                x.FuelEntries.Sum(
-                                    y =>
-                                        y.QuantityLiters)
-                        })
-                .ToListAsync(
-                    cancellationToken);
+            await _analyticsRepository.ListFuelConsumptionAsync(cancellationToken);
 
         foreach (var item in data)
         {
@@ -74,39 +54,7 @@ public sealed class AnalyticsService
             CancellationToken cancellationToken)
     {
         var data =
-            await _context.Trucks
-                .AsNoTracking()
-                .Select(
-                    x =>
-                        new FuelCostDto
-                        {
-                            TruckId =
-                                x.Id,
-
-                            TruckNumber =
-                                x.TruckNumber,
-
-                            TotalFuelCost =
-                                x.FuelEntries.Sum(
-                                    y =>
-                                        y.TotalAmount),
-
-                            FuelCostPerKm =
-                                x.Trips.Sum(
-                                    y =>
-                                        y.ActualDistanceKm)
-                                    == 0
-                                ? 0
-                                : x.FuelEntries.Sum(
-                                        y =>
-                                            y.TotalAmount)
-                                  /
-                                  x.Trips.Sum(
-                                      y =>
-                                          y.ActualDistanceKm)
-                        })
-                .ToListAsync(
-                    cancellationToken);
+            await _analyticsRepository.ListFuelCostsAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
@@ -122,61 +70,7 @@ public sealed class AnalyticsService
             CancellationToken cancellationToken)
     {
         var data =
-            await _context.Trips
-                .AsNoTracking()
-                .Include(
-                    x => x.Customer)
-                .Include(
-                    x => x.TripExpenses)
-                .Select(
-                    x =>
-                        new TripProfitabilityDto
-                        {
-                            TripId =
-                                x.Id,
-
-                            TripNumber =
-                                x.TripNumber,
-
-                            CustomerName =
-                                x.Customer.CustomerName,
-
-                            Revenue =
-                                x.FreightAmount,
-
-                            Expense =
-                                x.TripExpenses.Sum(
-                                    y =>
-                                        y.Amount),
-
-                            Profit =
-                                x.FreightAmount
-                                -
-                                x.TripExpenses.Sum(
-                                    y =>
-                                        y.Amount),
-
-                            ProfitMargin =
-                                x.FreightAmount == 0
-                                    ? 0
-                                    :
-                                    (
-                                        (
-                                            x.FreightAmount
-                                            -
-                                            x.TripExpenses.Sum(
-                                                y =>
-                                                    y.Amount)
-                                        )
-                                        /
-                                        x.FreightAmount
-                                    )
-                                    * 100
-                        })
-                .OrderByDescending(
-                    x => x.Profit)
-                .ToListAsync(
-                    cancellationToken);
+            await _analyticsRepository.ListTripProfitabilityAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
@@ -192,54 +86,7 @@ public sealed class AnalyticsService
             CancellationToken cancellationToken)
     {
         var data =
-            await _context.Drivers
-                .AsNoTracking()
-                .Select(
-                    x =>
-                        new DriverScoreDto
-                        {
-                            DriverId =
-                                x.Id,
-
-                            DriverName =
-                                x.DriverName,
-
-                            CompletedTrips =
-                                x.Trips.Count(
-                                    y =>
-                                        y.TripStatus
-                                        ==
-                                        TripStatusEnum.Completed),
-
-                            BreakdownCount =
-                                x.Trips
-                                    .SelectMany(
-                                        y =>
-                                            y.TruckBreakdowns)
-                                    .Count(),
-
-                            TotalDistanceKm =
-                                x.Trips.Sum(
-                                    y =>
-                                        y.ActualDistanceKm),
-
-                            FuelEfficiency =
-                                x.Trips.Sum(
-                                    y =>
-                                        y.ActualFuelLiters)
-                                    == 0
-                                ? 0
-                                :
-                                x.Trips.Sum(
-                                    y =>
-                                        y.ActualDistanceKm)
-                                /
-                                x.Trips.Sum(
-                                    y =>
-                                        y.ActualFuelLiters)
-                        })
-                .ToListAsync(
-                    cancellationToken);
+            await _analyticsRepository.ListDriverScoresAsync(cancellationToken);
 
         foreach (var driver in data)
         {
@@ -263,15 +110,13 @@ public sealed class AnalyticsService
             CancellationToken cancellationToken)
     {
         var totalTrucks =
-            await _context.Trucks
-                .CountAsync(
+            await _trucks.CountAsync(
                     x =>
                         !x.IsDeleted,
                     cancellationToken);
 
         var trucksOnTrip =
-            await _context.Trucks
-                .CountAsync(
+            await _trucks.CountAsync(
                     x =>
                         x.TruckStatus
                         ==
@@ -279,67 +124,19 @@ public sealed class AnalyticsService
                     cancellationToken);
 
         var totalRevenue =
-            await _context.Trips
-                .Where(
-                    x =>
-                        !x.IsDeleted)
-                .SumAsync(
-                    x =>
-                        (decimal?)
-                        x.FreightAmount,
-                    cancellationToken)
+            await _analyticsRepository.SumTripRevenueAsync(cancellationToken)
             ?? 0;
 
         var averageProfitMargin =
-            await _context.Trips
-                .Where(
-                    x =>
-                        !x.IsDeleted)
-                .AverageAsync(
-                    x =>
-                        (decimal?)
-                        (
-                            x.FreightAmount == 0
-                                ? 0
-                                :
-                                (
-                                    (
-                                        x.FreightAmount
-                                        -
-                                        x.TripExpenses.Sum(
-                                            y =>
-                                                y.Amount)
-                                    )
-                                    /
-                                    x.FreightAmount
-                                )
-                                * 100
-                        ),
-                    cancellationToken)
+            await _analyticsRepository.AverageTripProfitMarginAsync(cancellationToken)
             ?? 0;
 
         var totalDistance =
-            await _context.Trips
-                .Where(
-                    x =>
-                        !x.IsDeleted)
-                .SumAsync(
-                    x =>
-                        (decimal?)
-                        x.ActualDistanceKm,
-                    cancellationToken)
+            await _analyticsRepository.SumTripDistanceAsync(cancellationToken)
             ?? 0;
 
         var totalFuel =
-            await _context.Trips
-                .Where(
-                    x =>
-                        !x.IsDeleted)
-                .SumAsync(
-                    x =>
-                        (decimal?)
-                        x.ActualFuelLiters,
-                    cancellationToken)
+            await _analyticsRepository.SumTripFuelAsync(cancellationToken)
             ?? 0;
 
         var dto =

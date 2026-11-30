@@ -1,6 +1,11 @@
-@FleetOS.API_HostAddress = http://localhost:5091
+@FleetOS.API_HostAddress = https://localhost:7091
 
-GET {{FleetOS.API_HostAddress}}/weatherforecast/
+GET {{FleetOS.API_HostAddress}}/api/auth/csrf
+Accept: application/json
+
+###
+
+GET {{FleetOS.API_HostAddress}}/api/auth/me
 Accept: application/json
 
 ###

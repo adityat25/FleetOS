@@ -5,23 +5,31 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
-using FleetOS.Domain.Factories.Trucks;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Trucks;
 
 namespace FleetOS.Infrastructure.Services.Trucks;
 
 public class ServiceHistoryService
     : IServiceHistoryService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<TruckOdometerHistory> _truckOdometerHistories;
+    private readonly IServiceHistoryRepository _serviceHistoryRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public ServiceHistoryService(
-        FleetDbContext context,
+        IRepository<Truck> trucks,
+        IRepository<TruckOdometerHistory> truckOdometerHistories,
+        IServiceHistoryRepository serviceHistoryRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trucks = trucks;
+        _truckOdometerHistories = truckOdometerHistories;
+        _serviceHistoryRepository = serviceHistoryRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -30,8 +38,7 @@ public class ServiceHistoryService
         CancellationToken cancellationToken)
     {
         var truckExists =
-            await _context.Trucks
-                .AnyAsync(
+            await _trucks.ExistsAsync(
                     x =>
                         x.Id ==
                         request.TruckId,
@@ -48,9 +55,7 @@ public class ServiceHistoryService
             .HasValue)
         {
             var odometerExists =
-                await _context
-                    .TruckOdometerHistories
-                    .AnyAsync(
+                await _truckOdometerHistories.ExistsAsync(
                         x =>
                             x.Id ==
                             request
@@ -66,8 +71,7 @@ public class ServiceHistoryService
         }
 
         var service =
-            ServiceHistoryFactory
-                .Create(
+            new ServiceHistory(
                     request.TruckId,
                     request.TruckOdometerHistoryId,
                     request.ServiceDate,
@@ -80,15 +84,9 @@ public class ServiceHistoryService
                     request.InvoiceNumber,
                     request.Remarks);
 
-        await _context
-            .ServiceHistories
-            .AddAsync(
-                service,
-                cancellationToken);
+        await _serviceHistoryRepository.AddAsync(service, cancellationToken);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             service.Id,
@@ -104,37 +102,13 @@ public class ServiceHistoryService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context
-                .ServiceHistories
-                .Include(
-                    x => x.Truck)
-                .Include(
-                    x => x.TruckOdometerHistory)
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var services =
-            await query
-                .OrderByDescending(
-                    x =>
-                        x.ServiceDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _serviceHistoryRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<
                     ServiceHistoryDto>>(
-                services);
+                page.Items);
 
         var result =
             new PagedResult<
@@ -146,7 +120,7 @@ public class ServiceHistoryService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -163,18 +137,7 @@ public class ServiceHistoryService
             CancellationToken cancellationToken)
     {
         var service =
-            await _context
-                .ServiceHistories
-                .Include(
-                    x => x.Truck)
-                .Include(
-                    x =>
-                        x.TruckOdometerHistory)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _serviceHistoryRepository.GetDetailsAsync(id, cancellationToken);
 
         if (service is null)
         {
@@ -202,12 +165,7 @@ public class ServiceHistoryService
             CancellationToken cancellationToken)
     {
         var service =
-            await _context
-                .ServiceHistories
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _serviceHistoryRepository.GetByIdAsync(id, cancellationToken);
 
         if (service is null)
         {
@@ -228,9 +186,7 @@ public class ServiceHistoryService
             request.InvoiceNumber,
             request.Remarks);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -243,12 +199,7 @@ public class ServiceHistoryService
             CancellationToken cancellationToken)
     {
         var service =
-            await _context
-                .ServiceHistories
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.Id == id,
-                    cancellationToken);
+            await _serviceHistoryRepository.GetByIdAsync(id, cancellationToken);
 
         if (service is null)
         {
@@ -259,9 +210,7 @@ public class ServiceHistoryService
 
         service.SoftDelete();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

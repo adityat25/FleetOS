@@ -5,24 +5,37 @@ using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Application.Features.Trips.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Drivers;
+using FleetOS.Domain.Entities.Trips;
+using FleetOS.Domain.Entities.Trucks;
 using FleetOS.Domain.Enums;
-using FleetOS.Domain.Factories.Trips;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Trips;
 
 public sealed class FuelEntryService
     : IFuelEntryService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Trip> _trips;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Driver> _drivers;
+    private readonly IFuelEntryRepository _fuelEntryRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public FuelEntryService(
-        FleetDbContext context,
+        IRepository<Trip> trips,
+        IRepository<Truck> trucks,
+        IRepository<Driver> drivers,
+        IFuelEntryRepository fuelEntryRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _trips = trips;
+        _trucks = trucks;
+        _drivers = drivers;
+        _fuelEntryRepository = fuelEntryRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -32,10 +45,7 @@ public sealed class FuelEntryService
             CancellationToken cancellationToken)
     {
         var trip =
-            await _context.Trips
-                .FirstOrDefaultAsync(
-                    x => x.Id == request.TripId,
-                    cancellationToken);
+            await _trips.GetByIdAsync(request.TripId, cancellationToken);
 
         if (trip is null)
         {
@@ -46,10 +56,7 @@ public sealed class FuelEntryService
         }
 
         var truck =
-            await _context.Trucks
-                .FirstOrDefaultAsync(
-                    x => x.Id == request.TruckId,
-                    cancellationToken);
+            await _trucks.GetByIdAsync(request.TruckId, cancellationToken);
 
         if (truck is null)
         {
@@ -60,10 +67,7 @@ public sealed class FuelEntryService
         }
 
         var driver =
-            await _context.Drivers
-                .FirstOrDefaultAsync(
-                    x => x.Id == request.DriverId,
-                    cancellationToken);
+            await _drivers.GetByIdAsync(request.DriverId, cancellationToken);
 
         if (driver is null)
         {
@@ -82,7 +86,7 @@ public sealed class FuelEntryService
         }
 
         var fuelEntry =
-            FuelEntryFactory.Create(
+            new FuelEntry(
                 request.TripId,
                 request.TruckId,
                 request.DriverId,
@@ -96,24 +100,12 @@ public sealed class FuelEntryService
                 request.ReferenceNumber,
                 request.Remarks);
 
-        await _context.FuelEntries
-            .AddAsync(
-                fuelEntry,
-                cancellationToken);
+        await _fuelEntryRepository.AddAsync(fuelEntry, cancellationToken);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         fuelEntry =
-            await _context
-                .FuelEntries
-                .Include(x => x.Trip)
-                .Include(x => x.Truck)
-                .Include(x => x.Driver)
-                .FirstAsync(
-                    x => x.Id == fuelEntry.Id,
-                    cancellationToken);
+            await _fuelEntryRepository.GetRequiredWithDetailsAsync(fuelEntry.Id, cancellationToken);
 
         return Result<FuelEntryDto>
             .Ok(
@@ -129,33 +121,12 @@ public sealed class FuelEntryService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context.FuelEntries
-                .AsNoTracking()
-                .Include(x => x.Trip)
-                .Include(x => x.Truck)
-                .Include(x => x.Driver);
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var fuelEntries =
-            await query
-                .OrderByDescending(
-                    x => x.FuelDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _fuelEntryRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<FuelEntryDto>>(
-                fuelEntries);
+                page.Items);
 
         return Result<
             PagedResult<FuelEntryDto>>
@@ -169,7 +140,7 @@ public sealed class FuelEntryService
                     PageSize =
                         request.PageSize,
                     TotalRecords =
-                        totalRecords
+                        page.TotalRecords
                 });
     }
 
@@ -180,14 +151,7 @@ public sealed class FuelEntryService
             CancellationToken cancellationToken)
     {
         var fuelEntry =
-            await _context
-                .FuelEntries
-                .Include(x => x.Trip)
-                .Include(x => x.Truck)
-                .Include(x => x.Driver)
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _fuelEntryRepository.GetDetailsAsync(id, cancellationToken);
 
         if (fuelEntry is null)
         {
@@ -213,19 +177,7 @@ public sealed class FuelEntryService
             CancellationToken cancellationToken)
     {
         var fuelEntries =
-            await _context
-                .FuelEntries
-                .AsNoTracking()
-                .Include(x => x.Trip)
-                .Include(x => x.Truck)
-                .Include(x => x.Driver)
-                .Where(
-                    x => x.TripId ==
-                         tripId)
-                .OrderByDescending(
-                    x => x.FuelDate)
-                .ToListAsync(
-                    cancellationToken);
+            await _fuelEntryRepository.ListByTripAsync(tripId, cancellationToken);
 
         return Result<
             List<FuelEntryDto>>
@@ -242,11 +194,7 @@ public sealed class FuelEntryService
             CancellationToken cancellationToken)
     {
         var fuelEntry =
-            await _context
-                .FuelEntries
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _fuelEntryRepository.GetByIdAsync(id, cancellationToken);
 
         if (fuelEntry is null)
         {
@@ -266,9 +214,7 @@ public sealed class FuelEntryService
             request.ReferenceNumber,
             request.Remarks);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -281,11 +227,7 @@ public sealed class FuelEntryService
             CancellationToken cancellationToken)
     {
         var fuelEntry =
-            await _context
-                .FuelEntries
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _fuelEntryRepository.GetByIdAsync(id, cancellationToken);
 
         if (fuelEntry is null)
         {
@@ -296,9 +238,7 @@ public sealed class FuelEntryService
 
         fuelEntry.SoftDelete();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

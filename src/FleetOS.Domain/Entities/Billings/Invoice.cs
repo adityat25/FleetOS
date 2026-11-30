@@ -102,7 +102,7 @@ public sealed class Invoice
     {
     }
 
-    internal Invoice(
+    public Invoice(
         Guid tripId,
         Guid customerId,
         string invoiceNumber,
@@ -111,8 +111,24 @@ public sealed class Invoice
         decimal freightAmount,
         decimal gstAmount,
         string? remarks,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (tripId == Guid.Empty)
+            throw new ArgumentException(
+                "Trip Id is required.");
+
+        if (customerId == Guid.Empty)
+            throw new ArgumentException(
+                "Customer Id is required.");
+
+        if (freightAmount < 0)
+            throw new ArgumentException(
+                "Freight amount is invalid.");
+
+        if (gstAmount < 0)
+            throw new ArgumentException(
+                "GST amount is invalid.");
+
         Id = Guid.NewGuid();
 
         TripId = tripId;

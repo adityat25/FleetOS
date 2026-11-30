@@ -145,7 +145,7 @@ public sealed class Trip : BaseEntity<Guid>
     {
     }
 
-    internal Trip(
+    public Trip(
         string tripNumber,
         Guid customerId,
         Guid truckId,
@@ -158,8 +158,43 @@ public sealed class Trip : BaseEntity<Guid>
         decimal loadWeight,
         WeightUnitEnum weightUnit,
         TripTypeEnum tripType,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (string.IsNullOrWhiteSpace(
+                tripNumber))
+            throw new ArgumentException(
+                "Trip number is required.");
+
+        if (customerId == Guid.Empty)
+            throw new ArgumentException(
+                "Customer is required.");
+
+        if (truckId == Guid.Empty)
+            throw new ArgumentException(
+                "Truck is required.");
+
+        if (driverId == Guid.Empty)
+            throw new ArgumentException(
+                "Driver is required.");
+
+        if (string.IsNullOrWhiteSpace(
+                sourceLocation))
+            throw new ArgumentException(
+                "Source location is required.");
+
+        if (string.IsNullOrWhiteSpace(
+                destinationLocation))
+            throw new ArgumentException(
+                "Destination location is required.");
+
+        if (freightAmount < 0)
+            throw new ArgumentException(
+                "Invalid freight amount.");
+
+        if (loadWeight < 0)
+            throw new ArgumentException(
+                "Invalid load weight.");
+
         Id = Guid.NewGuid();
 
         TripNumber = tripNumber;

@@ -1,4 +1,6 @@
-﻿namespace FleetOS.Application.Features.Dashboard.DTOs;
+﻿using FleetOS.Application.Authentication;
+
+namespace FleetOS.Application.Features.Dashboard.DTOs;
 
 public sealed class DashboardRecentTripDto
 {
@@ -32,6 +34,7 @@ public sealed class DashboardRecentTripDto
         set;
     } = null!;
 
+    [OperationalCost]
     public decimal Revenue
     {
         get;

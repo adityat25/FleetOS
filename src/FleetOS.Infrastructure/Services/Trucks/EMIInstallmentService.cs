@@ -5,23 +5,28 @@ using FleetOS.Application.Features.Trucks.DTOs;
 using FleetOS.Application.Features.Trucks.Interfaces;
 using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Trucks;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Trucks;
 
 public class EMIInstallmentService
     : IEMIInstallmentService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<TruckLoan> _truckLoans;
+    private readonly IEMIInstallmentRepository _eMIInstallmentRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
     public EMIInstallmentService(
-        FleetDbContext context,
+        IRepository<TruckLoan> truckLoans,
+        IEMIInstallmentRepository eMIInstallmentRepository,
+        IUnitOfWork unitOfWork,
         IMapper mapper)
     {
-        _context = context;
+        _truckLoans = truckLoans;
+        _eMIInstallmentRepository = eMIInstallmentRepository;
+        _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
 
@@ -30,11 +35,7 @@ public class EMIInstallmentService
         CancellationToken cancellationToken)
     {
         var loan =
-            await _context.TruckLoans
-                .FirstOrDefaultAsync(
-                    x => x.Id ==
-                         request.TruckLoanId,
-                    cancellationToken);
+            await _truckLoans.GetByIdAsync(request.TruckLoanId, cancellationToken);
 
         if (loan is null)
         {
@@ -44,8 +45,7 @@ public class EMIInstallmentService
         }
 
         var alreadyExists =
-            await _context.EMIs
-                .AnyAsync(
+            await _eMIInstallmentRepository.ExistsAsync(
                     x =>
                         x.TruckLoanId ==
                         request.TruckLoanId
@@ -69,15 +69,9 @@ public class EMIInstallmentService
                 request.EMIAmount,
                 "System");
 
-        await _context
-            .EMIs
-            .AddAsync(
-                installment,
-                cancellationToken);
+        await _eMIInstallmentRepository.AddAsync(installment, cancellationToken);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Ok(
             installment.Id,
@@ -93,33 +87,12 @@ public class EMIInstallmentService
             PagedRequest request,
             CancellationToken cancellationToken)
     {
-        var query =
-            _context
-                .EMIs
-                .Include(
-                    x => x.TruckLoan)
-                .AsNoTracking();
-
-        var totalRecords =
-            await query.CountAsync(
-                cancellationToken);
-
-        var installments =
-            await query
-                .OrderBy(
-                    x => x.DueDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(
-                    request.PageSize)
-                .ToListAsync(
-                    cancellationToken);
+        var page = await _eMIInstallmentRepository.GetPageAsync(request, cancellationToken);
 
         var items =
             _mapper.Map<
                 List<EMIInstallmentDto>>(
-                installments);
+                page.Items);
 
         var result =
             new PagedResult<
@@ -131,7 +104,7 @@ public class EMIInstallmentService
                 PageSize =
                     request.PageSize,
                 TotalRecords =
-                    totalRecords
+                    page.TotalRecords
             };
 
         return Result<
@@ -148,14 +121,7 @@ public class EMIInstallmentService
             CancellationToken cancellationToken)
     {
         var installment =
-            await _context
-                .EMIs
-                .Include(
-                    x => x.TruckLoan)
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _eMIInstallmentRepository.GetDetailsAsync(id, cancellationToken);
 
         if (installment is null)
         {
@@ -183,11 +149,7 @@ public class EMIInstallmentService
             CancellationToken cancellationToken)
     {
         var installment =
-            await _context
-                .EMIs
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _eMIInstallmentRepository.GetByIdAsync(id, cancellationToken);
 
         if (installment is null)
         {
@@ -208,9 +170,7 @@ public class EMIInstallmentService
             request.PenaltyAmount,
             request.PaymentReferenceNo);
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Updated(
@@ -223,11 +183,7 @@ public class EMIInstallmentService
             CancellationToken cancellationToken)
     {
         var installment =
-            await _context
-                .EMIs
-                .FirstOrDefaultAsync(
-                    x => x.Id == id,
-                    cancellationToken);
+            await _eMIInstallmentRepository.GetByIdAsync(id, cancellationToken);
 
         if (installment is null)
         {
@@ -238,9 +194,7 @@ public class EMIInstallmentService
 
         installment.SoftDelete();
 
-        await _context
-            .SaveChangesAsync(
-                cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Ok(
             MessageHelper.Deleted(

@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Application.Features.Trips.Interfaces;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.Trips;
 
+[Authorize(Policy = FleetPermissions.OperationsRead)]
 public sealed class TripsController
     : BaseController
 {
@@ -45,6 +48,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPost]
     public async Task<IActionResult>
         Create(
@@ -58,6 +62,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult>
         Update(
@@ -73,6 +78,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult>
         Delete(
@@ -86,6 +92,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPost("{id:guid}/start")]
     public async Task<IActionResult>
         StartTrip(
@@ -101,6 +108,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPost("{id:guid}/complete")]
     public async Task<IActionResult>
         CompleteTrip(
@@ -116,6 +124,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPost("{id:guid}/advance")]
     public async Task<IActionResult>
         AddAdvance(
@@ -131,6 +140,7 @@ public sealed class TripsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsWrite)]
     [HttpPost("{id:guid}/cancel")]
     public async Task<IActionResult>
         CancelTrip(

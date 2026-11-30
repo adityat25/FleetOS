@@ -1,32 +1,32 @@
-﻿using FleetOS.BackgroundJobs.Interfaces;
-using FleetOS.Domain.Factories.Analytics;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+﻿using FleetOS.Application.Repositories;
+using FleetOS.BackgroundJobs.Interfaces;
+using FleetOS.Domain.Entities.Analytics;
 
 namespace FleetOS.BackgroundJobs.Services;
 
 public sealed class MaintenancePredictionService
     : IMaintenancePredictionService
 {
-    private readonly FleetDbContext _context;
+    private readonly ITruckRepository _truckRepository;
+    private readonly IRepository<MaintenancePrediction> _maintenancePredictions;
+    private readonly IUnitOfWork _unitOfWork;
 
     private const int ServiceIntervalKm = 10000;
     private const int AvgDailyKm = 250;
 
     public MaintenancePredictionService(
-        FleetDbContext context)
+        ITruckRepository truckRepository,
+        IRepository<MaintenancePrediction> maintenancePredictions,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
+        _truckRepository = truckRepository;
+        _maintenancePredictions = maintenancePredictions;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task GeneratePredictionsAsync()
     {
-        var trucks = await _context.Trucks
-    .Include(x => x.OdometerHistories)
-    .Include(x => x.ServiceHistories)
-        .ThenInclude(x => x.TruckOdometerHistory)
-    .Include(x => x.TruckBreakdowns)
-    .ToListAsync();
+        var trucks = await _truckRepository.ListWithMaintenanceHistoryAsync();
 
         foreach (var truck in trucks)
         {
@@ -123,15 +123,13 @@ public sealed class MaintenancePredictionService
                     reasons);
 
             var existingPrediction =
-                await _context
-                    .MaintenancePredictions
-                    .FirstOrDefaultAsync(x =>
+                await _maintenancePredictions.FindAsync(x =>
                         x.TruckId == truck.Id);
 
             if (existingPrediction is null)
             {
                 var prediction =
-                    MaintenancePredictionFactory.Create(
+                    new MaintenancePrediction(
                         truck.Id,
                         predictedServiceDate,
                         riskScore,
@@ -139,8 +137,7 @@ public sealed class MaintenancePredictionService
                         remainingKm,
                         "System");
 
-                _context.MaintenancePredictions
-                    .Add(prediction);
+                await _maintenancePredictions.AddAsync(prediction);
             }
             else
             {
@@ -154,7 +151,7 @@ public sealed class MaintenancePredictionService
             }
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
     }
 
     private static decimal CalculateRiskScore(

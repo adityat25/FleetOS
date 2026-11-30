@@ -23,15 +23,23 @@ public sealed class TripExpense : BaseEntity<Guid>
     {
     }
 
-    internal TripExpense(
+    public TripExpense(
         Guid tripId,
         TripExpenseTypeEnum expenseType,
         DateTime expenseDate,
         decimal amount,
         string? description,
         string? receiptNumber,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (tripId == Guid.Empty)
+            throw new ArgumentException(
+                "Trip Id is required.");
+
+        if (amount <= 0)
+            throw new ArgumentException(
+                "Amount must be greater than zero.");
+
         Id = Guid.NewGuid();
 
         TripId = tripId;

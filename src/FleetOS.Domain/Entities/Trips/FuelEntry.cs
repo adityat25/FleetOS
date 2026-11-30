@@ -50,7 +50,7 @@ public sealed class FuelEntry : BaseEntity<Guid>
     {
     }
 
-    internal FuelEntry(
+    public FuelEntry(
         Guid tripId,
         Guid truckId,
         Guid driverId,
@@ -63,8 +63,28 @@ public sealed class FuelEntry : BaseEntity<Guid>
         PaymentModeEnum paymentMode,
         string? referenceNumber,
         string? remarks,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (tripId == Guid.Empty)
+            throw new ArgumentException(
+                "Trip Id is required.");
+
+        if (truckId == Guid.Empty)
+            throw new ArgumentException(
+                "Truck Id is required.");
+
+        if (driverId == Guid.Empty)
+            throw new ArgumentException(
+                "Driver Id is required.");
+
+        if (quantityLiters <= 0)
+            throw new ArgumentException(
+                "Quantity must be greater than zero.");
+
+        if (ratePerLiter <= 0)
+            throw new ArgumentException(
+                "Rate must be greater than zero.");
+
         Id = Guid.NewGuid();
 
         TripId = tripId;

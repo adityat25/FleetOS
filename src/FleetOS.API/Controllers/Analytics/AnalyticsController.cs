@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Features.Analytics.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -17,6 +19,7 @@ public sealed class AnalyticsController
         _service = service;
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("fuel-consumption")]
     public async Task<IActionResult>
         FuelConsumption(
@@ -28,6 +31,7 @@ public sealed class AnalyticsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.Billing)]
     [HttpGet("fuel-cost")]
     public async Task<IActionResult>
         FuelCost(
@@ -39,6 +43,7 @@ public sealed class AnalyticsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.Billing)]
     [HttpGet("trip-profitability")]
     public async Task<IActionResult>
         TripProfitability(
@@ -50,6 +55,7 @@ public sealed class AnalyticsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("driver-scores")]
     public async Task<IActionResult>
         DriverScores(
@@ -61,6 +67,7 @@ public sealed class AnalyticsController
                     cancellationToken));
     }
 
+    [Authorize(Policy = FleetPermissions.Billing)]
     [HttpGet("fleet-kpis")]
     public async Task<IActionResult>
         FleetKpis(

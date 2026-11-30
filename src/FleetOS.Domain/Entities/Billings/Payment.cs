@@ -78,7 +78,7 @@ public sealed class Payment
     {
     }
 
-    internal Payment(
+    public Payment(
         Guid customerId,
         string paymentNumber,
         DateOnly paymentDate,
@@ -86,8 +86,27 @@ public sealed class Payment
         PaymentModeEnum paymentMode,
         string? referenceNumber,
         string? remarks,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (customerId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Customer is required.");
+        }
+
+        if (totalAmount <= 0)
+        {
+            throw new ArgumentException(
+                "Payment amount must be greater than zero.");
+        }
+
+        if (string.IsNullOrWhiteSpace(
+                paymentNumber))
+        {
+            throw new ArgumentException(
+                "Payment number is required.");
+        }
+
         Id = Guid.NewGuid();
 
         CustomerId =

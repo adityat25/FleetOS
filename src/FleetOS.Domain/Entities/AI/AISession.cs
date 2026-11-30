@@ -44,10 +44,6 @@ public sealed class AISession : BaseEntity<Guid>
         ToolExecutions
     { get; private set; } = [];
 
-    public ICollection<AIRetrievedDocument>
-        RetrievedDocuments
-    { get; private set; } = [];
-
     private AISession()
     {
     }

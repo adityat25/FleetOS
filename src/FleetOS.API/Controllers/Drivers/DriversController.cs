@@ -1,4 +1,6 @@
-﻿using FleetOS.API.Common;
+﻿using FleetOS.Application.Authentication;
+using Microsoft.AspNetCore.Authorization;
+using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Drivers.DTOs;
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace FleetOS.API.Controllers.Drivers
 {
 
+    [Authorize(Policy = FleetPermissions.OperationsRead)]
     public class DriversController : BaseController
     {
         private readonly IDriverService _driverService;
@@ -38,6 +41,7 @@ namespace FleetOS.API.Controllers.Drivers
                     cancellationToken));
         }
 
+        [Authorize(Policy = FleetPermissions.OperationsWrite)]
         [HttpPost]
         public async Task<IActionResult> Create(
             CreateDriverRequest request,
@@ -57,6 +61,7 @@ namespace FleetOS.API.Controllers.Drivers
                 response);
         }
 
+        [Authorize(Policy = FleetPermissions.OperationsWrite)]
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> Update(
             Guid id,
@@ -70,6 +75,7 @@ namespace FleetOS.API.Controllers.Drivers
                     cancellationToken));
         }
 
+        [Authorize(Policy = FleetPermissions.OperationsWrite)]
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(
             Guid id,

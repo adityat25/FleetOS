@@ -1,13 +1,19 @@
-﻿using FleetOS.Application.Features.Billings.Interfaces;
+﻿using FleetOS.Application.Features.Analytics.Interfaces;
+using FleetOS.Application.Features.Billings.Interfaces;
 using FleetOS.Application.Features.Customers.Interfaces;
+using FleetOS.Application.Features.Dashboard.Interfaces;
 using FleetOS.Application.Features.Drivers.Interfaces;
 using FleetOS.Application.Features.Shared.Interfaces;
 using FleetOS.Application.Features.Trips.Interfaces;
 using FleetOS.Application.Features.Trucks.Interfaces;
+using FleetOS.Application.Repositories;
 using FleetOS.Infrastructure.Persistence;
+using FleetOS.Infrastructure.Repositories;
 using FleetOS.Infrastructure.Services;
+using FleetOS.Infrastructure.Services.Analytics;
 using FleetOS.Infrastructure.Services.Billings;
 using FleetOS.Infrastructure.Services.Customers;
+using FleetOS.Infrastructure.Services.Dashboard;
 using FleetOS.Infrastructure.Services.Drivers;
 using FleetOS.Infrastructure.Services.Shared;
 using FleetOS.Infrastructure.Services.Trips;
@@ -29,6 +35,29 @@ public static class InfrastructureExtensions
             options.UseSqlServer(
                 configuration.GetConnectionString("DefaultConnection"));
         });
+
+        services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<FleetDbContext>());
+        services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
+        services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddScoped<IDashboardRepository, DashboardRepository>();
+        services.AddScoped<IDriverAssignmentRepository, DriverAssignmentRepository>();
+        services.AddScoped<IDriverDocumentRepository, DriverDocumentRepository>();
+        services.AddScoped<IEMIInstallmentRepository, EMIInstallmentRepository>();
+        services.AddScoped<IFuelEntryRepository, FuelEntryRepository>();
+        services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+        services.AddScoped<IPaymentAllocationRepository, PaymentAllocationRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<IServiceHistoryRepository, ServiceHistoryRepository>();
+        services.AddScoped<ITripExpenseRepository, TripExpenseRepository>();
+        services.AddScoped<ITripRepository, TripRepository>();
+        services.AddScoped<ITruckBreakdownRepository, TruckBreakdownRepository>();
+        services.AddScoped<ITruckDocumentRepository, TruckDocumentRepository>();
+        services.AddScoped<ITruckLoanRepository, TruckLoanRepository>();
+        services.AddScoped<ITruckOdometerHistoryRepository, TruckOdometerHistoryRepository>();
+        services.AddScoped<ITruckRepository, TruckRepository>();
+
+        services.AddScoped<IAnalyticsService, AnalyticsService>();
+        services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<ITruckService, TruckService>();
         services.AddScoped<ITruckDocumentService, TruckDocumentService>();
         services.AddScoped<ITruckLoanService, TruckLoanService>();

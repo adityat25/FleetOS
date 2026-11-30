@@ -1,19 +1,24 @@
-﻿using FleetOS.BackgroundJobs.Interfaces;
-using FleetOS.Domain.Factories.Analytics;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+﻿using FleetOS.Application.Repositories;
+using FleetOS.BackgroundJobs.Interfaces;
+using FleetOS.Domain.Entities.Analytics;
 
 namespace FleetOS.BackgroundJobs.Services;
 
 public sealed class ExpenseForecastService
     : IExpenseForecastService
 {
-    private readonly FleetDbContext _context;
+    private readonly ITruckRepository _truckRepository;
+    private readonly IRepository<ExpenseForecast> _expenseForecasts;
+    private readonly IUnitOfWork _unitOfWork;
 
     public ExpenseForecastService(
-        FleetDbContext context)
+        ITruckRepository truckRepository,
+        IRepository<ExpenseForecast> expenseForecasts,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
+        _truckRepository = truckRepository;
+        _expenseForecasts = expenseForecasts;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task GenerateForecastAsync()
@@ -22,12 +27,7 @@ public sealed class ExpenseForecastService
             DateTime.UtcNow;
 
         var trucks =
-            await _context.Trucks
-                .Include(x => x.FuelEntries)
-                .Include(x => x.ServiceHistories)
-                .Include(x => x.TruckLoans)
-                    .ThenInclude(x => x.EMIInstallments)
-                .ToListAsync();
+            await _truckRepository.ListWithExpensesAsync();
 
         foreach (var truck in trucks)
         {
@@ -84,9 +84,7 @@ public sealed class ExpenseForecastService
                 forecastDate.AddMonths(1);
 
             var existingForecast =
-                await _context
-                    .ExpenseForecasts
-                    .FirstOrDefaultAsync(x =>
+                await _expenseForecasts.FindAsync(x =>
                         x.TruckId == truck.Id &&
                         x.ForecastYear == nextMonth.Year &&
                         x.ForecastMonth == nextMonth.Month);
@@ -94,7 +92,7 @@ public sealed class ExpenseForecastService
             if (existingForecast is null)
             {
                 var forecast =
-                    ExpenseForecastFactory.Create(
+                    new ExpenseForecast(
                         truck.Id,
                         nextMonth.Year,
                         nextMonth.Month,
@@ -102,8 +100,7 @@ public sealed class ExpenseForecastService
                         confidence,
                         "System");
 
-                _context.ExpenseForecasts
-                    .Add(forecast);
+                await _expenseForecasts.AddAsync(forecast);
             }
             else
             {
@@ -115,7 +112,7 @@ public sealed class ExpenseForecastService
             }
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
     }
 
     private static decimal CalculateConfidence(

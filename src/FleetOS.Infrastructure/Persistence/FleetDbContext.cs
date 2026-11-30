@@ -1,4 +1,5 @@
-﻿using FleetOS.Domain.Common;
+﻿using FleetOS.Application.Repositories;
+using FleetOS.Domain.Common;
 using FleetOS.Domain.Entities.Analytics;
 using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Entities.Customers;
@@ -12,7 +13,7 @@ using System.Linq.Expressions;
 
 namespace FleetOS.Infrastructure.Persistence;
 
-public class FleetDbContext : DbContext
+public class FleetDbContext : DbContext, IUnitOfWork
 {
     public FleetDbContext(
         DbContextOptions<FleetDbContext> options)

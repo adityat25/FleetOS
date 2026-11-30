@@ -1,21 +1,32 @@
 ﻿using FleetOS.Application.Features.Dashboard.DTOs;
 using FleetOS.Application.Features.Dashboard.Interfaces;
 using FleetOS.Application.Models;
+using FleetOS.Application.Repositories;
+using FleetOS.Domain.Entities.Drivers;
+using FleetOS.Domain.Entities.Trips;
+using FleetOS.Domain.Entities.Trucks;
 using FleetOS.Domain.Enums;
-using FleetOS.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Dashboard;
 
 public sealed class DashboardService
     : IDashboardService
 {
-    private readonly FleetDbContext _context;
+    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Driver> _drivers;
+    private readonly IRepository<Trip> _trips;
+    private readonly IDashboardRepository _dashboardRepository;
 
     public DashboardService(
-        FleetDbContext context)
+        IRepository<Truck> trucks,
+        IRepository<Driver> drivers,
+        IRepository<Trip> trips,
+        IDashboardRepository dashboardRepository)
     {
-        _context = context;
+        _trucks = trucks;
+        _drivers = drivers;
+        _trips = trips;
+        _dashboardRepository = dashboardRepository;
     }
 
     public async Task<Result<DashboardSummaryDto>>
@@ -29,30 +40,26 @@ public sealed class DashboardService
                     new DashboardFleetSummaryDto
                     {
                         TotalTrucks =
-                            await _context.Trucks
-                                .CountAsync(
+                            await _trucks.CountAsync(
                                     x => !x.IsDeleted,
                                     cancellationToken),
 
                         AvailableTrucks =
-                            await _context.Trucks
-                                .CountAsync(
+                            await _trucks.CountAsync(
                                     x =>
                                         x.TruckStatus ==
                                         TruckStatusEnum.Available,
                                     cancellationToken),
 
                         TrucksOnTrip =
-                            await _context.Trucks
-                                .CountAsync(
+                            await _trucks.CountAsync(
                                     x =>
                                         x.TruckStatus ==
                                         TruckStatusEnum.OnTrip,
                                     cancellationToken),
 
                         BreakdownTrucks =
-                            await _context.Trucks
-                                .CountAsync(
+                            await _trucks.CountAsync(
                                     x =>
                                         x.TruckStatus ==
                                         TruckStatusEnum.Breakdown,
@@ -63,22 +70,19 @@ public sealed class DashboardService
                     new DashboardDriverSummaryDto
                     {
                         TotalDrivers =
-                            await _context.Drivers
-                                .CountAsync(
+                            await _drivers.CountAsync(
                                     x => !x.IsDeleted,
                                     cancellationToken),
 
                         AvailableDrivers =
-                            await _context.Drivers
-                                .CountAsync(
+                            await _drivers.CountAsync(
                                     x =>
                                         x.DriverStatus ==
                                         DriverStatusEnum.Available,
                                     cancellationToken),
 
                         DriversOnTrip =
-                            await _context.Drivers
-                                .CountAsync(
+                            await _drivers.CountAsync(
                                     x =>
                                         x.DriverStatus ==
                                         DriverStatusEnum.OnTrip,
@@ -89,8 +93,7 @@ public sealed class DashboardService
                     new DashboardTripSummaryDto
                     {
                         TripsThisMonth =
-                        await _context.Trips
-                            .CountAsync(
+                        await _trips.CountAsync(
                                 x =>
                                     x.BookingDate.Month ==
                                         DateTime.UtcNow.Month
@@ -113,22 +116,7 @@ public sealed class DashboardService
         CancellationToken cancellationToken)
     {
         var data =
-            await _context.Trucks
-                .AsNoTracking()
-                .GroupBy(
-                    x => x.TruckStatus)
-                .Select(
-                    x =>
-                        new DashboardTruckStatusDto
-                        {
-                            Status =
-                                x.Key.ToString(),
-
-                            Count =
-                                x.Count()
-                        })
-                .ToListAsync(
-                    cancellationToken);
+            await _dashboardRepository.ListTruckStatusAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
@@ -144,22 +132,7 @@ public sealed class DashboardService
         CancellationToken cancellationToken)
     {
         var data =
-            await _context.Drivers
-                .AsNoTracking()
-                .GroupBy(
-                    x => x.DriverStatus)
-                .Select(
-                    x =>
-                        new DashboardDriverStatusDto
-                        {
-                            Status =
-                                x.Key.ToString(),
-
-                            Count =
-                                x.Count()
-                        })
-                .ToListAsync(
-                    cancellationToken);
+            await _dashboardRepository.ListDriverStatusAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
@@ -174,50 +147,7 @@ public sealed class DashboardService
         CancellationToken cancellationToken)
     {
         var revenue =
-            await _context.Trips
-                .AsNoTracking()
-                .Where(
-                    x =>
-                        !x.IsDeleted &&
-                        x.TripStatus ==
-                        TripStatusEnum.Completed)
-                .GroupBy(
-                    x => new
-                    {
-                        x.BookingDate.Year,
-                        x.BookingDate.Month
-                    })
-                .Select(
-                    x =>
-                        new DashboardMonthlyProfitDto
-                        {
-                            Year =
-                                x.Key.Year,
-
-                            Month =
-                                x.Key.Month,
-
-                            Revenue =
-                                x.Sum(
-                                    y =>
-                                        y.FreightAmount),
-
-                            Expense =
-                                x.Sum(
-                                    y =>
-                                        y.TotalExpense),
-
-                            Profit =
-                                x.Sum(
-                                    y =>
-                                        y.NetProfit)
-                        })
-                .OrderBy(
-                    x => x.Year)
-                .ThenBy(
-                    x => x.Month)
-                .ToListAsync(
-                    cancellationToken);
+            await _dashboardRepository.ListMonthlyProfitAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
@@ -233,35 +163,7 @@ public sealed class DashboardService
         CancellationToken cancellationToken)
     {
         var data =
-            await _context.Trips
-                .AsNoTracking()
-                .Where(
-                    x =>
-                        !x.IsDeleted &&
-                        x.TripStatus ==
-                        TripStatusEnum.Completed)
-                .GroupBy(
-                    x => new
-                    {
-                        x.BookingDate.Year,
-                        x.BookingDate.Month
-                    })
-                .Select(
-                    x =>
-                        new DashboardRevenueChartDto
-                        {
-                            Month =
-                                $"{x.Key.Month:D2}/{x.Key.Year}",
-
-                            Amount =
-                                x.Sum(
-                                    y =>
-                                        y.FreightAmount)
-                        })
-                .OrderBy(
-                    x => x.Month)
-                .ToListAsync(
-                    cancellationToken);
+            await _dashboardRepository.ListRevenueChartAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
@@ -277,46 +179,7 @@ public sealed class DashboardService
         CancellationToken cancellationToken)
     {
         var data =
-            await _context.Trips
-                .AsNoTracking()
-                .Include(
-                    x => x.Customer)
-                .Include(
-                    x => x.Driver)
-                .Include(
-                    x => x.Truck)
-                .OrderByDescending(
-                    x =>
-                        x.CreatedAt)
-                .Take(10)
-                .Select(
-                    x =>
-                        new DashboardRecentTripDto
-                        {
-                            TripId =
-                                x.Id,
-
-                            TripNumber =
-                                x.TripNumber,
-
-                            TruckNumber =
-                                x.Truck.TruckNumber,
-
-                            DriverName =
-                                x.Driver.DriverName,
-
-                            CustomerName =
-                                x.Customer.CustomerName,
-
-                            Revenue =
-                                x.FreightAmount,
-
-                            Status =
-                                x.TripStatus
-                                    .ToString()
-                        })
-                .ToListAsync(
-                    cancellationToken);
+            await _dashboardRepository.ListRecentTripsAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<

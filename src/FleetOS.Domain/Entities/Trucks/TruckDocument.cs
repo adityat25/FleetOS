@@ -25,15 +25,27 @@ public sealed class TruckDocument : BaseEntity<Guid>
     {
     }
 
-    internal TruckDocument(
+    public TruckDocument(
         Guid truckId,
         TruckDocumentTypeEnum documentType,
         string documentNumber,
         DateOnly issueDate,
         DateOnly expiryDate,
         string? documentFilePath,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (truckId == Guid.Empty)
+            throw new ArgumentException(
+                "Truck is required.");
+
+        if (string.IsNullOrWhiteSpace(documentNumber))
+            throw new ArgumentException(
+                "Document number is required.");
+
+        if (expiryDate < issueDate)
+            throw new ArgumentException(
+                "Expiry date cannot be before issue date.");
+
         Id = Guid.NewGuid();
 
         TruckId = truckId;

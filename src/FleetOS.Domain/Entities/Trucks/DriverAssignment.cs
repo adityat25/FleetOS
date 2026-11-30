@@ -25,13 +25,34 @@ public sealed class DriverAssignment : BaseEntity<Guid>
     {
     }
 
-    internal DriverAssignment(
+    public DriverAssignment(
         Guid driverId,
         Guid truckId,
         DateTime assignedDate,
         string? remarks,
-        string? createdBy)
+        string? createdBy = "System")
     {
+        if (driverId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Driver is required.",
+                nameof(driverId));
+        }
+
+        if (truckId == Guid.Empty)
+        {
+            throw new ArgumentException(
+                "Truck is required.",
+                nameof(truckId));
+        }
+
+        if (assignedDate > DateTime.UtcNow.AddDays(1))
+        {
+            throw new ArgumentException(
+                "Assigned date cannot be in the future.",
+                nameof(assignedDate));
+        }
+
         Id = Guid.NewGuid();
 
         DriverId = driverId;

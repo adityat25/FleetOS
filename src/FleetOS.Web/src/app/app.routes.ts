@@ -47,6 +47,16 @@ const resourceRoutes: Routes = resourceGroups.map((group) => ({
   path: group.key,
   children: [
     { path: '', pathMatch: 'full', redirectTo: firstAllowed(group.resources, group.key) },
+    ...(group.key === 'fleet'
+      ? (['trucks', 'truck-documents'] as const).flatMap((legacy) => {
+          const current = legacy === 'trucks' ? 'vehicles' : 'vehicle-documents';
+          return ['', '/new', '/:id/edit', '/:id'].map((suffix) => ({
+            path: legacy + suffix,
+            pathMatch: 'full' as const,
+            redirectTo: current + suffix,
+          }));
+        })
+      : []),
     ...resourceLinks
       .filter((resource) => resource.group === group.key)
       .flatMap((resource) => {

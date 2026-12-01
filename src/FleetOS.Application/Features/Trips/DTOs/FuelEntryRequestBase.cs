@@ -10,7 +10,7 @@ public abstract class FuelEntryRequestBase
         set;
     }
 
-    public Guid TruckId
+    public Guid VehicleId
     {
         get;
         set;
@@ -23,7 +23,7 @@ public abstract class FuelEntryRequestBase
     }
 
     public Guid?
-        TruckOdometerHistoryId
+        VehicleOdometerHistoryId
     {
         get;
         set;

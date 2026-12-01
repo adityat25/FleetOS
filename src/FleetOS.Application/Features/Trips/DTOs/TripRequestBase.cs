@@ -6,7 +6,7 @@ public abstract class TripRequestBase
 {
     public Guid CustomerId { get; set; }
 
-    public Guid TruckId { get; set; }
+    public Guid VehicleId { get; set; }
 
     public Guid DriverId { get; set; }
 
@@ -20,9 +20,11 @@ public abstract class TripRequestBase
 
     public decimal FreightAmount { get; set; }
 
-    public decimal LoadWeight { get; set; }
+    public decimal? LoadWeight { get; set; }
 
-    public WeightUnitEnum WeightUnit { get; set; }
+    public WeightUnitEnum? WeightUnit { get; set; }
+
+    public IReadOnlyList<Guid>? AttachedVehicleIds { get; set; }
 
     public TripTypeEnum TripType { get; set; }
 

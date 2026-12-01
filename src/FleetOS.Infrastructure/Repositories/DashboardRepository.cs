@@ -12,10 +12,10 @@ internal sealed class DashboardRepository(FleetDbContext context) : IDashboardRe
     private IQueryable<Trip> CompletedTrips =>
         context.Trips.AsNoTracking().Where(trip => trip.TripStatus == TripStatusEnum.Completed);
 
-    public Task<List<DashboardTruckStatusDto>> ListTruckStatusAsync(CancellationToken cancellationToken) =>
-        context.Trucks.AsNoTracking()
-            .GroupBy(truck => truck.TruckStatus)
-            .Select(group => new DashboardTruckStatusDto
+    public Task<List<DashboardVehicleStatusDto>> ListVehicleStatusAsync(CancellationToken cancellationToken) =>
+        context.Vehicles.AsNoTracking()
+            .GroupBy(vehicle => vehicle.VehicleStatus)
+            .Select(group => new DashboardVehicleStatusDto
             {
                 Status = group.Key.ToString(),
                 Count = group.Count()
@@ -72,7 +72,7 @@ internal sealed class DashboardRepository(FleetDbContext context) : IDashboardRe
             {
                 TripId = trip.Id,
                 TripNumber = trip.TripNumber,
-                TruckNumber = trip.Truck.TruckNumber,
+                VehicleNumber = trip.Vehicle.VehicleNumber,
                 DriverName = trip.Driver.DriverName,
                 CustomerName = trip.Customer.CustomerName,
                 Revenue = trip.FreightAmount,

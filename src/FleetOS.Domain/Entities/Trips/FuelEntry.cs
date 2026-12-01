@@ -1,6 +1,6 @@
 ﻿using FleetOS.Domain.Common;
 using FleetOS.Domain.Entities.Drivers;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Domain.Entities.Trips;
@@ -9,11 +9,11 @@ public sealed class FuelEntry : BaseEntity<Guid>
 {
     public Guid TripId { get; private set; }
 
-    public Guid TruckId { get; private set; }
+    public Guid VehicleId { get; private set; }
 
     public Guid DriverId { get; private set; }
 
-    public Guid? TruckOdometerHistoryId { get; private set; }
+    public Guid? VehicleOdometerHistoryId { get; private set; }
 
     public DateTime FuelDate { get; private set; }
 
@@ -35,12 +35,12 @@ public sealed class FuelEntry : BaseEntity<Guid>
 
     public Trip Trip { get; private set; } = null!;
 
-    public Truck Truck { get; private set; } = null!;
+    public Vehicle Vehicle { get; private set; } = null!;
 
     public Driver Driver { get; private set; } = null!;
 
-    public TruckOdometerHistory?
-        TruckOdometerHistory
+    public VehicleOdometerHistory?
+        VehicleOdometerHistory
     {
         get;
         private set;
@@ -52,9 +52,9 @@ public sealed class FuelEntry : BaseEntity<Guid>
 
     public FuelEntry(
         Guid tripId,
-        Guid truckId,
+        Guid vehicleId,
         Guid driverId,
-        Guid? truckOdometerHistoryId,
+        Guid? vehicleOdometerHistoryId,
         DateTime fuelDate,
         string? fuelStationName,
         string? fuelStationLocation,
@@ -69,9 +69,9 @@ public sealed class FuelEntry : BaseEntity<Guid>
             throw new ArgumentException(
                 "Trip Id is required.");
 
-        if (truckId == Guid.Empty)
+        if (vehicleId == Guid.Empty)
             throw new ArgumentException(
-                "Truck Id is required.");
+                "Vehicle Id is required.");
 
         if (driverId == Guid.Empty)
             throw new ArgumentException(
@@ -89,12 +89,12 @@ public sealed class FuelEntry : BaseEntity<Guid>
 
         TripId = tripId;
 
-        TruckId = truckId;
+        VehicleId = vehicleId;
 
         DriverId = driverId;
 
-        TruckOdometerHistoryId =
-            truckOdometerHistoryId;
+        VehicleOdometerHistoryId =
+            vehicleOdometerHistoryId;
 
         FuelDate = fuelDate;
 
@@ -126,7 +126,7 @@ public sealed class FuelEntry : BaseEntity<Guid>
     }
 
     public void Update(
-        Guid? truckOdometerHistoryId,
+        Guid? vehicleOdometerHistoryId,
         DateTime fuelDate,
         string? fuelStationName,
         string? fuelStationLocation,
@@ -137,8 +137,8 @@ public sealed class FuelEntry : BaseEntity<Guid>
         string? remarks,
         string? updatedBy = "System")
     {
-        TruckOdometerHistoryId =
-            truckOdometerHistoryId;
+        VehicleOdometerHistoryId =
+            vehicleOdometerHistoryId;
 
         FuelDate = fuelDate;
 

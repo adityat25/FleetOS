@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { combineLatest, map, of, switchMap } from 'rxjs';
+import { combineLatest, map, of, switchMap, timer } from 'rxjs';
 import { Authorization, HasPermission, permission } from '../../core/access';
 import { Api, Page } from '../../core/api';
 import { load } from '../../core/load-state';
@@ -11,6 +11,7 @@ import { DataRow, guid } from '../../shared/records';
 import { Pagination, Table } from '../../shared/table';
 import { Loading, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
+import { vehicleTypes } from './catalog-fleet';
 
 @Component({
   selector: 'app-record-list',
@@ -44,7 +45,10 @@ export class RecordList {
       (item) => item.group === this.resource.group && this.auth.has(item.permission),
     ),
   );
-  private readonly query = signal({ pageNumber: 1, pageSize: 10 });
+  private readonly query = signal({ pageNumber: 1, pageSize: 10, search: '', vehicleType: '' });
+  protected readonly vehicleRegister = this.resource.key === 'vehicles';
+  protected readonly vehicleTypes = vehicleTypes;
+  protected readonly vehicleType = computed(() => this.query().vehicleType);
   private readonly tripRefresh = signal(0);
   private readonly endpoint = this.resource.endpoint ?? this.resource.key;
   protected readonly tripId = toSignal(
@@ -77,9 +81,12 @@ export class RecordList {
   );
   private readonly serverPage = toSignal(
     combineLatest([toObservable(this.query), toObservable(this.tripId)]).pipe(
-      switchMap(([{ pageNumber, pageSize }, trip]) =>
-        trip ? of(null) : load(this.api.page<DataRow>(this.endpoint, pageNumber, pageSize)),
-      ),
+      switchMap(([{ pageNumber, pageSize, search, vehicleType }, trip]) => {
+        if (trip) return of(null);
+        const params = { ...(search && { search }), ...(vehicleType && { vehicleType }) };
+        const request = this.api.page<DataRow>(this.endpoint, pageNumber, pageSize, params);
+        return load(search ? timer(200).pipe(switchMap(() => request)) : request);
+      }),
     ),
   );
   protected readonly state = computed(() => {
@@ -113,7 +120,17 @@ export class RecordList {
   }
 
   protected resize(pageSize: number): void {
-    this.query.set({ pageSize, pageNumber: 1 });
+    this.query.update((query) => ({ ...query, pageSize, pageNumber: 1 }));
+  }
+
+  protected setSearch(value: string): void {
+    this.search.set(value);
+    if (this.vehicleRegister)
+      this.query.update((query) => ({ ...query, search: value.trim(), pageNumber: 1 }));
+  }
+
+  protected setVehicleType(value: string): void {
+    this.query.update((query) => ({ ...query, vehicleType: value, pageNumber: 1 }));
   }
 
   protected retry(): void {

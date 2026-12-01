@@ -2,6 +2,7 @@ import { column as c, options } from '../../shared/records';
 import {
   date,
   datetime,
+  Field,
   flag,
   memo,
   money,
@@ -13,7 +14,9 @@ import {
   text,
 } from './catalog-types';
 
-export const truckStatus = options(
+export const vehicleTypes = options('Truck', 'Van', 'Pickup', 'Car', 'Bus', 'Trailer', 'Container');
+
+export const vehicleStatus = options(
   'Available',
   'On trip',
   'Under maintenance',
@@ -33,8 +36,8 @@ const categories = options(
   'Tanker',
   'Tipper',
   'Refrigerated truck',
-);
-const truckDocument = options(
+).filter((category) => category.value !== 4 && category.value !== 5);
+const vehicleDocument = options(
   'Insurance',
   'Fitness',
   'Permit',
@@ -64,7 +67,16 @@ const breakdownType = options(
   'Other',
 );
 const boolCurrent = c('isCurrent', 'Current');
-const truck = reference('truckId', 'Truck', { resource: 'trucks', labelKey: 'truckNumber' });
+const vehicle = reference('vehicleId', 'Vehicle', {
+  resource: 'vehicles',
+  labelKey: 'vehicleNumber',
+});
+const poweredVehicle = reference('vehicleId', 'Powered vehicle', {
+  resource: 'vehicles',
+  labelKey: 'vehicleNumber',
+  params: { towable: false },
+});
+const isTowable = (type: unknown) => type === 6 || type === 7;
 const driver = reference('driverId', 'Driver', { resource: 'drivers', labelKey: 'driverName' });
 const documentFields = [
   text('documentNumber', 100),
@@ -72,18 +84,42 @@ const documentFields = [
   date('expiryDate'),
   { ...optional('documentFilePath', 1000, 'Document location'), wide: true },
 ];
-const truckFields = [
-  text('truckNumber', 50),
-  text('registrationNumber', 50),
-  text('chassisNumber', 100),
-  text('engineNumber', 100),
+const vehicleFields: readonly Field[] = [
+  text('vehicleNumber', 50),
+  select('vehicleType', vehicleTypes, 'Vehicle type'),
+  { ...optional('registrationNumber', 50), requiredWhen: (values) => values['vehicleType'] === 1 },
+  optional('chassisNumber', 100, 'VIN or chassis number'),
+  {
+    ...optional('engineNumber', 100),
+    when: (values, row) => !isTowable(values['vehicleType']) || !!row?.['engineNumber'],
+  },
   text('manufacturer', 100),
   text('model', 100),
-  number('manufacturingYear', undefined, { min: 1900, step: 1 }),
+  number('manufacturingYear', undefined, { min: 1990, step: 1 }),
   select('ownershipType', ownership, 'Ownership'),
-  select('fuelType', fuelType),
-  select('truckCategory', categories, 'Category'),
-  number('capacityTon', 'Capacity (t)'),
+  {
+    ...select('fuelType', fuelType),
+    required: false,
+    when: (values, row) => !isTowable(values['vehicleType']) || !!row?.['fuelType'],
+  },
+  {
+    ...select('vehicleCategory', categories, 'Truck category'),
+    required: false,
+    when: (values) => values['vehicleType'] === 1,
+  },
+  number('capacityTon', 'Payload capacity (t)', {
+    required: false,
+    min: 0.01,
+    requiredWhen: (values) => values['vehicleType'] === 1,
+    when: (values, row) =>
+      !!row?.['capacityTon'] || (values['vehicleType'] !== 4 && values['vehicleType'] !== 5),
+  }),
+  number('seatCapacity', 'Seat capacity', {
+    required: false,
+    min: 1,
+    step: 1,
+    when: (values) => !isTowable(values['vehicleType']),
+  }),
   date('purchaseDate', undefined, false),
   money('purchasePrice', 'Purchase price (₹)', { default: 0 }),
 ];
@@ -107,7 +143,7 @@ const readingFields = [
 ];
 const serviceFields = [
   reference(
-    'truckOdometerHistoryId',
+    'vehicleOdometerHistoryId',
     'Odometer record',
     { resource: 'odometers', labelKey: 'odometerReading' },
     false,
@@ -134,17 +170,18 @@ const breakdownFields = [
 ];
 
 export const fleetRecords = {
-  trucks: {
+  vehicles: {
     columns: [
-      c('truckNumber', 'Truck'),
+      c('vehicleNumber', 'Vehicle'),
+      c('vehicleType', 'Type', 'text', vehicleTypes),
       c('registrationNumber', 'Registration'),
       c('manufacturer'),
       c('model'),
       c('ownershipType', 'Ownership', 'text', ownership),
-      c('status', 'Status', 'badge', truckStatus),
+      c('status', 'Status', 'badge', vehicleStatus),
     ],
-    create: truckFields,
-    edit: truckFields,
+    create: vehicleFields,
+    edit: vehicleFields,
   },
   drivers: {
     columns: [
@@ -160,53 +197,53 @@ export const fleetRecords = {
   assignments: {
     columns: [
       c('driverName', 'Driver'),
-      c('truckNumber', 'Truck'),
+      c('vehicleNumber', 'Vehicle'),
       c('assignedDate', 'Assigned', 'datetime'),
       c('releasedDate', 'Released', 'datetime'),
       boolCurrent,
     ],
-    create: [driver, truck, datetime('assignedDate'), memo()],
+    create: [driver, poweredVehicle, datetime('assignedDate'), memo()],
     edit: [datetime('releasedDate', undefined, false), memo()],
   },
   odometers: {
     columns: [
-      c('truckNumber', 'Truck'),
+      c('vehicleNumber', 'Vehicle'),
       c('odometerReading', 'Reading (km)'),
       c('readingDate', 'Recorded', 'datetime'),
       c('sourceType', 'Source', 'text', readingSource),
     ],
-    create: [truck, ...readingFields],
+    create: [vehicle, ...readingFields],
     edit: readingFields,
   },
-  'truck-documents': documents(truck, 'truckNumber', 'Truck', truckDocument),
+  'vehicle-documents': documents(vehicle, 'vehicleNumber', 'Vehicle', vehicleDocument),
   'driver-documents': documents(driver, 'driverName', 'Driver', driverDocument),
   service: {
     columns: [
-      c('truckNumber', 'Truck'),
+      c('vehicleNumber', 'Vehicle'),
       c('serviceType', 'Service', 'text', serviceType),
       c('serviceDate', 'Serviced', 'date'),
       c('vendorName', 'Vendor'),
       c('nextServiceDate', 'Next service', 'date'),
       c('isServiceDue', 'Due'),
     ],
-    create: [truck, ...serviceFields],
+    create: [vehicle, ...serviceFields],
     edit: serviceFields,
   },
   breakdowns: {
     columns: [
-      c('truckNumber', 'Truck'),
+      c('vehicleNumber', 'Vehicle'),
       c('breakdownType', 'Incident type', 'text', breakdownType),
       c('breakdownDate', 'Reported', 'datetime'),
       c('location'),
       c('downtimeHours', 'Downtime (hours)'),
     ],
-    create: [truck, ...breakdownFields],
+    create: [vehicle, ...breakdownFields],
     edit: breakdownFields,
   },
 } satisfies Record<string, RecordConfig>;
 
 function documents(
-  asset: typeof truck,
+  asset: typeof vehicle,
   assetLabel: string,
   title: string,
   types: ReturnType<typeof options>,

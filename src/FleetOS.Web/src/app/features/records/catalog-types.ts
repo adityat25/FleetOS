@@ -8,7 +8,19 @@ export interface Reference {
   labelKey: string;
   billingLookup?: string;
   labelFromRecord?: string;
+  params?: Record<string, string | number | boolean>;
+  initialItems?: (row: DataRow) => readonly ReferenceItem[];
 }
+
+export interface ReferenceItem {
+  id: string;
+  label: string;
+}
+
+type FieldCondition = (
+  values: Readonly<Record<string, FieldValue>>,
+  row: DataRow | null,
+) => boolean;
 
 export interface Field {
   key: string;
@@ -22,8 +34,11 @@ export interface Field {
     | 'memo'
     | 'select'
     | 'boolean'
-    | 'reference';
+    | 'reference'
+    | 'references';
   required?: boolean;
+  requiredWhen?: FieldCondition;
+  when?: FieldCondition;
   default?: FieldValue;
   options?: readonly Option[];
   reference?: Reference;

@@ -31,9 +31,9 @@ public sealed class FuelEntryConfiguration
             .HasForeignKey(x => x.TripId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne(x => x.Truck)
+        builder.HasOne(x => x.Vehicle)
             .WithMany(x => x.FuelEntries)
-            .HasForeignKey(x => x.TruckId)
+            .HasForeignKey(x => x.VehicleId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Driver)
@@ -41,10 +41,10 @@ public sealed class FuelEntryConfiguration
             .HasForeignKey(x => x.DriverId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne(x => x.TruckOdometerHistory)
+        builder.HasOne(x => x.VehicleOdometerHistory)
        .WithMany(x => x.FuelEntries)
        .HasForeignKey(
-            x => x.TruckOdometerHistoryId)
+            x => x.VehicleOdometerHistoryId)
        .OnDelete(DeleteBehavior.Restrict);
     }
 }

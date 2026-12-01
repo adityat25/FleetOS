@@ -1,7 +1,7 @@
 ﻿using FleetOS.Domain.Common;
 using FleetOS.Domain.Entities.Analytics;
 using FleetOS.Domain.Entities.Trips;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Domain.Entities.Drivers;

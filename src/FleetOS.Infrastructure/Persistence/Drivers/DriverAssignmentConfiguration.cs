@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Entities.Trucks;
+﻿using FleetOS.Domain.Entities.Vehicles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using System;
@@ -22,16 +22,16 @@ namespace FleetOS.Infrastructure.Persistence.Drivers
                 .HasForeignKey(x => x.DriverId)
                 .OnDelete(DeleteBehavior.Restrict);
 
-            builder.HasOne(x => x.Truck)
+            builder.HasOne(x => x.Vehicle)
                 .WithMany(x => x.DriverAssignments)
-                .HasForeignKey(x => x.TruckId)
+                .HasForeignKey(x => x.VehicleId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             builder.HasIndex(x => x.DriverId)
                 .IsUnique()
                 .HasFilter("[IsCurrent] = 1");
 
-            builder.HasIndex(x => x.TruckId)
+            builder.HasIndex(x => x.VehicleId)
                 .IsUnique()
                 .HasFilter("[IsCurrent] = 1");
         }

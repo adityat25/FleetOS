@@ -42,15 +42,15 @@ The publish target copies `dist/fleetos-web/browser` into the API's published `w
 ## Theme and API behavior
 
 - Global colours, typography, spacing, breakpoints, and chart colours live in [src/styles/_tokens.scss](src/styles/_tokens.scss). Shared controls and feature layouts use those tokens. The UI fonts and sign-in artwork are bundled locally.
-- The API owns sign-in and role enforcement. The frontend restores sessions with `/api/auth/me` and sends the ASP.NET antiforgery request token on same-origin mutations. The session and antiforgery cookies are HTTP-only. Staff password setup and recovery use a one-time code issued by an administrator.
-- Record lists use API pagination. The existing list contracts expose page number and page size, so the table's search, filters, and sorting operate on the current page. Report search covers the returned report. Billing reference pickers use API search where available.
+- The API owns sign-in and role enforcement. Angular sends an in-memory JWT with protected API requests. It restores through the configured refresh URL and reads roles from `/api/auth/me`. Cookie-based authentication requests include the ASP.NET antiforgery request token. The refresh and antiforgery cookies are HTTP-only. Staff password setup and recovery use a one-time code issued by an administrator. See [session configuration](../../docs/MODULES.md#session-settings).
+- Record lists use API pagination. The Vehicles register searches and filters by type across all pages. Search and filters on other record lists operate on the current page. Report search covers the returned report. Vehicle and billing reference pickers use API search.
 - Document screens manage metadata and document locations. The API accepts a location string for each document. Monetary values are displayed in INR, following the fleet model's Indian tax and payment fields.
 - Copilot requires the API's configured chat provider. Staff access and the background-jobs dashboard require the Admin role.
 
 ## Sign-in artwork
 
-The [sign-in photograph](public/fleet-highway.webp) was made with the built-in ImageGen tool and encoded as WebP for the browser.
+The [sign-in photograph](public/mixed-fleet-depot.webp) was made with the built-in ImageGen tool and encoded as WebP for the browser.
 
 ```text
-Use case: photorealistic-natural. Asset type: portrait-oriented editorial photograph for a fleet operations sign-in screen. A modern unbranded dark blue freight tractor and trailer traveling on a quiet wet highway through hills at blue hour, seen from an elevated front three-quarter viewpoint. Cool slate blue surroundings, soft mist and distant terrain, subtle copper light on the horizon, believable pavement and vehicle proportions. Truck in lower middle, open dark sky and hills above. Restrained industrial editorial photography, vertical 4:5 composition. No text, logos, watermarks, diagrams, overlays, or collages.
+Use case: photorealistic-natural. Asset type: portrait editorial photograph for the right half of a fleet management sign-in page. A modern mixed vehicle fleet parked diagonally in a well-kept depot at dusk: an unbranded compact white service van clearly prominent in the middle, a dark practical pickup nearby, a light shuttle bus behind, and a freight tractor further in the background. Realistic proportions and a believable paved industrial setting. Deep slate and evergreen shadows, natural blue-hour lighting with restrained copper sunset highlights, clear lower foreground on wet pavement for a separate interface headline, no people, text, logos, and watermarks. Vertical 4:5 crop with balanced spacing.
 ```

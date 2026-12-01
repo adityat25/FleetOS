@@ -1,11 +1,11 @@
 ﻿using FleetOS.Domain.Common;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 
 namespace FleetOS.Domain.Entities.Analytics;
 
 public class MaintenancePrediction : BaseEntity<Guid>
 {
-    public Guid TruckId { get; private set; }
+    public Guid VehicleId { get; private set; }
 
     public DateTime PredictedServiceDate { get; private set; }
 
@@ -18,9 +18,9 @@ public class MaintenancePrediction : BaseEntity<Guid>
 
     public DateTime GeneratedAt { get; private set; }
 
-    public Truck Truck { get; private set; } = null!;
+    public Vehicle Vehicle { get; private set; } = null!;
     public MaintenancePrediction(
-        Guid truckId,
+        Guid vehicleId,
         DateTime predictedServiceDate,
         decimal riskScore,
         string predictionReason,
@@ -29,8 +29,8 @@ public class MaintenancePrediction : BaseEntity<Guid>
     {
         Id = Guid.NewGuid();
 
-        TruckId =
-            truckId;
+        VehicleId =
+            vehicleId;
 
         PredictedServiceDate =
             predictedServiceDate;

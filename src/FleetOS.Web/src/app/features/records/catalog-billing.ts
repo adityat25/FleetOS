@@ -41,12 +41,12 @@ const invoice = reference('invoiceId', 'Invoice', {
   resource: 'invoices',
   labelKey: 'invoiceNumber',
 });
-const truck = reference('truckId', 'Truck', {
-  resource: 'trucks',
-  labelKey: 'truckNumber',
-  billingLookup: 'trucks',
+const vehicle = reference('vehicleId', 'Vehicle', {
+  resource: 'vehicles',
+  labelKey: 'vehicleNumber',
+  billingLookup: 'vehicles',
 });
-const loan = reference('truckLoanId', 'Truck loan', {
+const loan = reference('vehicleLoanId', 'Vehicle loan', {
   resource: 'loans',
   labelKey: 'loanProvider',
 });
@@ -131,13 +131,13 @@ export function billingRecords(paymentMode: readonly Option[]) {
     loans: {
       columns: [
         c('loanProvider', 'Lender'),
-        c('truckNumber', 'Truck'),
+        c('vehicleNumber', 'Vehicle'),
         c('loanAmount', 'Principal', 'money'),
         c('emiAmount', 'Installment', 'money'),
         c('loanEndDate', 'Ends', 'date'),
         c('status', 'Status', 'badge', loanStatus),
       ],
-      create: [truck, ...loanFields],
+      create: [vehicle, ...loanFields],
       edit: loanFields,
       write,
       actions: [

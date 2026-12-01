@@ -2,7 +2,7 @@
 using FleetOS.Application.Features.Analytics.Interfaces;
 using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Infrastructure.Services.Analytics;
@@ -11,14 +11,14 @@ public sealed class AnalyticsService
     : IAnalyticsService
 {
     private readonly IAnalyticsRepository _analyticsRepository;
-    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Vehicle> _vehicles;
 
     public AnalyticsService(
         IAnalyticsRepository analyticsRepository,
-        IRepository<Truck> trucks)
+        IRepository<Vehicle> vehicles)
     {
         _analyticsRepository = analyticsRepository;
-        _trucks = trucks;
+        _vehicles = vehicles;
     }
 
     public async Task<
@@ -93,7 +93,7 @@ public sealed class AnalyticsService
             driver.Score =
                 (driver.CompletedTrips * 10)
                 +
-                (driver.FuelEfficiency * 2)
+                (driver.FuelEfficiency.GetValueOrDefault() * 2)
                 -
                 (driver.BreakdownCount * 5);
         }
@@ -109,18 +109,18 @@ public sealed class AnalyticsService
         GetFleetKpisAsync(
             CancellationToken cancellationToken)
     {
-        var totalTrucks =
-            await _trucks.CountAsync(
+        var totalVehicles =
+            await _vehicles.CountAsync(
                     x =>
                         !x.IsDeleted,
                     cancellationToken);
 
-        var trucksOnTrip =
-            await _trucks.CountAsync(
+        var vehiclesOnTrip =
+            await _vehicles.CountAsync(
                     x =>
-                        x.TruckStatus
+                        x.VehicleStatus
                         ==
-                        TruckStatusEnum.OnTrip,
+                        VehicleStatusEnum.OnTrip,
                     cancellationToken);
 
         var totalRevenue =
@@ -143,30 +143,30 @@ public sealed class AnalyticsService
             new FleetKpiDto
             {
                 FleetUtilizationPercentage =
-                    totalTrucks == 0
+                    totalVehicles == 0
                         ? 0
                         :
                         (
                             decimal)
-                            trucksOnTrip
+                            vehiclesOnTrip
                             /
-                            totalTrucks
+                            totalVehicles
                             * 100,
 
-                RevenuePerTruck =
-                    totalTrucks == 0
+                RevenuePerVehicle =
+                    totalVehicles == 0
                         ? 0
                         :
                         totalRevenue
                         /
-                        totalTrucks,
+                        totalVehicles,
 
                 AverageProfitMargin =
                     averageProfitMargin,
 
                 AverageMileage =
                     totalFuel == 0
-                        ? 0
+                        ? null
                         :
                         totalDistance
                         /

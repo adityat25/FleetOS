@@ -13,9 +13,9 @@ public class TripDto
 
     public string CustomerName { get; set; } = null!;
 
-    public Guid TruckId { get; set; }
+    public Guid VehicleId { get; set; }
 
-    public string TruckNumber { get; set; } = null!;
+    public string VehicleNumber { get; set; } = null!;
 
     public Guid DriverId { get; set; }
 

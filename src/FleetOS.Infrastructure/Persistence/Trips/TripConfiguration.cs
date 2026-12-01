@@ -17,6 +17,9 @@ public sealed class TripConfiguration
     {
         base.Configure(builder);
 
+        builder.Property(x => x.TripStatus).IsConcurrencyToken();
+        builder.Property(x => x.IsDeleted).IsConcurrencyToken();
+        builder.Property(x => x.UpdatedAt).IsConcurrencyToken();
         builder.HasOne(x => x.Customer)
             .WithMany(x => x.Trips)
             .HasForeignKey(x => x.CustomerId)
@@ -27,15 +30,15 @@ public sealed class TripConfiguration
             .HasForeignKey(x => x.DriverId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasOne(x => x.Truck)
+        builder.HasOne(x => x.Vehicle)
             .WithMany(x => x.Trips)
-            .HasForeignKey(x => x.TruckId)
+            .HasForeignKey(x => x.VehicleId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.TripNumber)
        .IsUnique();
 
-        builder.HasIndex(x => x.TruckId);
+        builder.HasIndex(x => x.VehicleId);
 
         builder.HasIndex(x => x.DriverId);
 

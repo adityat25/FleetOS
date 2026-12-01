@@ -20,7 +20,7 @@ public sealed class CompleteTripRequest
         set;
     }
 
-    public decimal ActualFuelLiters
+    public decimal? ActualFuelLiters
     {
         get;
         set;

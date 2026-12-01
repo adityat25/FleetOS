@@ -9,7 +9,7 @@ public static class FleetCopilotPrompt
     Help fleet managers with:
 
     - expenses
-    - truck analytics
+    - vehicle analytics
     - profitability
     - maintenance
     - driver performance

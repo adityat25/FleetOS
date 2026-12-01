@@ -28,15 +28,15 @@ public class ExpenseForecastConfiguration
         builder.HasIndex(x =>
             new
             {
-                x.TruckId,
+                x.VehicleId,
                 x.ForecastYear,
                 x.ForecastMonth
             })
             .IsUnique();
 
-        builder.HasOne(x => x.Truck)
+        builder.HasOne(x => x.Vehicle)
     .WithMany(x => x.ExpenseForecasts)
-    .HasForeignKey(x => x.TruckId)
+    .HasForeignKey(x => x.VehicleId)
     .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -11,6 +11,8 @@ public sealed class FleetIdentityDbContext(DbContextOptions<FleetIdentityDbConte
     public const string Schema = "auth";
     public const string MigrationsTable = "__IdentityMigrations";
 
+    public DbSet<StaffSession> StaffSessions => Set<StaffSession>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -22,6 +24,14 @@ public sealed class FleetIdentityDbContext(DbContextOptions<FleetIdentityDbConte
             .IsUnique();
 
         builder.Entity<IdentityUserRole<Guid>>().HasIndex(role => role.UserId).IsUnique();
+
+        builder.Entity<StaffSession>(session =>
+        {
+            session.ToTable("StaffSessions");
+            session.Property(row => row.RefreshTokenHash).HasMaxLength(64).IsUnicode(false);
+            session.Property(row => row.SecurityStamp).HasMaxLength(256);
+            session.HasOne(row => row.StaffUser).WithMany().HasForeignKey(row => row.StaffUserId);
+        });
 
         // Identity's claim stores operate on the owning user/role and claim values.
         // Use GUID database keys for claim rows as well as users and roles.

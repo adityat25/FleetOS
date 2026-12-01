@@ -70,6 +70,8 @@ public sealed class AuthenticationTests
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync("/api/invoices")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/trips")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/vehicles")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/vehicles")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/invoices")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/billing-lookups/customers")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/truckbreakdowns")).StatusCode);
@@ -181,17 +183,25 @@ public sealed class AuthenticationTests
         return userId;
     }
 
-    private static async Task LoginAsync(HttpClient client, string email, string password)
+    internal static async Task<(string AccessToken, string RefreshCookie, Guid SessionId)> LoginAsync(
+        HttpClient client, string email, string password)
     {
         using var response = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { email, password });
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains(response.Headers.GetValues("Set-Cookie"), value =>
             value.StartsWith("__Host-FleetOS=", StringComparison.Ordinal) &&
             value.Contains("secure", StringComparison.OrdinalIgnoreCase) &&
             value.Contains("httponly", StringComparison.OrdinalIgnoreCase));
+        var refreshCookie = Assert.Single(response.Headers.GetValues("Set-Cookie"), value =>
+            value.StartsWith("__Host-FleetOS-Refresh=", StringComparison.Ordinal));
+        Assert.Contains("httponly", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", refreshCookie, StringComparison.OrdinalIgnoreCase);
+        var json = await ReadJsonAsync(response);
+        return (json.GetProperty("accessToken").GetString()!, refreshCookie.Split(';')[0], json.GetProperty("sessionId").GetGuid());
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? value)
+    internal static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, object? value)
     {
         var csrf = await ReadJsonAsync(await client.GetAsync("/api/auth/csrf"));
         using var request = new HttpRequestMessage(method, path);
@@ -201,7 +211,7 @@ public sealed class AuthenticationTests
         return await client.SendAsync(request);
     }
 
-    private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    internal static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         using (response)
         {
@@ -210,7 +220,8 @@ public sealed class AuthenticationTests
         }
     }
 
-    private sealed class AuthApiFactory : WebApplicationFactory<Program>
+    internal sealed class AuthApiFactory(
+        IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? clock = null) : WebApplicationFactory<Program>
     {
         private readonly string connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
         {
@@ -223,28 +234,40 @@ public sealed class AuthenticationTests
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = connection }));
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = connection });
+                if (overrides is not null)
+                    config.AddInMemoryCollection(overrides);
+            });
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IQdrantService>();
                 services.AddSingleton<IQdrantService, NoOpQdrant>();
+                if (clock is not null)
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton(clock);
+                }
             });
         }
 
-        public HttpClient CreateHttpsClient() => CreateClient(new WebApplicationFactoryClientOptions
+        public HttpClient CreateHttpsClient(bool handleCookies = true) => CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri("https://localhost"),
-            AllowAutoRedirect = false
+            AllowAutoRedirect = false,
+            HandleCookies = handleCookies
         });
 
         public async Task DeleteTestDatabaseAsync()
         {
-            await using var db = new FleetDbContext(new DbContextOptionsBuilder<FleetDbContext>()
-                .UseSqlServer(connection).Options);
+            await using var db = CreateFleetContext();
             if (await db.Database.CanConnectAsync())
                 await db.Database.EnsureDeletedAsync();
         }
+
+        public FleetDbContext CreateFleetContext() =>
+            new(new DbContextOptionsBuilder<FleetDbContext>().UseSqlServer(connection).Options);
     }
 
     private sealed class NoOpQdrant : IQdrantService

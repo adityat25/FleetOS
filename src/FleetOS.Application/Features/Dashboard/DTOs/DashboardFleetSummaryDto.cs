@@ -2,31 +2,31 @@
 
 public sealed class DashboardFleetSummaryDto
 {
-    public int TotalTrucks
+    public int TotalVehicles
     {
         get;
         set;
     }
 
-    public int AvailableTrucks
+    public int AvailableVehicles
     {
         get;
         set;
     }
 
-    public int TrucksOnTrip
+    public int VehiclesOnTrip
     {
         get;
         set;
     }
 
-    public int BreakdownTrucks
+    public int BreakdownVehicles
     {
         get;
         set;
     }
 
-    public int MaintenanceTrucks
+    public int MaintenanceVehicles
     {
         get;
         set;

@@ -9,7 +9,7 @@
   <ItemGroup>
     <Folder Include="Features\Analytics\Mappings\" />
     <Folder Include="Features\Drivers\DriverDto\" />
-    <Folder Include="Features\Trucks\Commands\" />
+    <Folder Include="Features\Vehicles\Commands\" />
   </ItemGroup>
 
   <ItemGroup>

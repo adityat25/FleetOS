@@ -36,13 +36,13 @@ public class MaintenancePredictionConfiguration
         builder.HasIndex(x =>
             new
             {
-                x.TruckId,
+                x.VehicleId,
                 x.GeneratedAt
             });
 
-        builder.HasOne(x => x.Truck)
+        builder.HasOne(x => x.Vehicle)
     .WithMany(x => x.MaintenancePredictions)
-    .HasForeignKey(x => x.TruckId)
+    .HasForeignKey(x => x.VehicleId)
     .OnDelete(DeleteBehavior.Restrict);
     }
 }

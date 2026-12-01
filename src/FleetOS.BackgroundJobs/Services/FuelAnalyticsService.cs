@@ -1,27 +1,27 @@
 ﻿using FleetOS.Application.Repositories;
 using FleetOS.BackgroundJobs.Interfaces;
 using FleetOS.Domain.Entities.Analytics;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 
 namespace FleetOS.BackgroundJobs.Services;
 
 public class FuelAnalyticsService
     : IFuelAnalyticsService
 {
-    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Vehicle> _vehicles;
     private readonly IRepository<FuelAnalytics> _fuelAnalytics;
     private readonly ITripRepository _tripRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<FuelAnalyticsService> _logger;
 
     public FuelAnalyticsService(
-        IRepository<Truck> trucks,
+        IRepository<Vehicle> vehicles,
         IRepository<FuelAnalytics> fuelAnalytics,
         ITripRepository tripRepository,
         IUnitOfWork unitOfWork,
         ILogger<FuelAnalyticsService> logger)
     {
-        _trucks = trucks;
+        _vehicles = vehicles;
         _fuelAnalytics = fuelAnalytics;
         _tripRepository = tripRepository;
         _unitOfWork = unitOfWork;
@@ -36,14 +36,14 @@ public class FuelAnalyticsService
         var currentMonth =
             DateTime.UtcNow.Month;
 
-        var trucks =
-            await _trucks.ListReadOnlyAsync();
+        var vehicles =
+            await _vehicles.ListReadOnlyAsync();
 
-        foreach (var truck in trucks)
+        foreach (var vehicle in vehicles.Where(vehicle => vehicle.UsesFuel))
         {
             var analyticsExists =
                 await _fuelAnalytics.ExistsAsync(x =>
-                    x.TruckId == truck.Id &&
+                    x.VehicleId == vehicle.Id &&
                     x.Year == currentYear &&
                     x.Month == currentMonth);
 
@@ -53,23 +53,24 @@ public class FuelAnalyticsService
             }
 
             var trips =
-                await _tripRepository.ListCompletedForTruckMonthAsync(truck.Id, currentYear, currentMonth);
+                await _tripRepository.ListCompletedForVehicleMonthAsync(vehicle.Id, currentYear, currentMonth);
 
-            if (!trips.Any())
+            var measuredTrips = trips.Where(trip => trip.ActualFuelLiters > 0).ToList();
+            if (measuredTrips.Count == 0)
             {
                 continue;
             }
 
             var totalDistance =
-                trips.Sum(x =>
+                measuredTrips.Sum(x =>
                     x.ActualDistanceKm);
 
             var actualFuel =
-                trips.Sum(x =>
-                    x.ActualFuelLiters);
+                measuredTrips.Sum(x =>
+                    x.ActualFuelLiters.GetValueOrDefault());
 
             var expectedFuel =
-                trips.Sum(x =>
+                measuredTrips.Sum(x =>
                     x.ExpectedFuelLiters);
 
             decimal mileage = 0;
@@ -92,7 +93,7 @@ public class FuelAnalyticsService
             }
 
             var analytics = new FuelAnalytics(
-                truck.Id,
+                vehicle.Id,
                 currentYear,
                 currentMonth,
                 totalDistance,

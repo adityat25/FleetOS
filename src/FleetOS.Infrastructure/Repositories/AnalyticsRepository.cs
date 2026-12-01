@@ -9,31 +9,33 @@ namespace FleetOS.Infrastructure.Repositories;
 internal sealed class AnalyticsRepository(FleetDbContext context) : IAnalyticsRepository
 {
     public Task<List<FuelConsumptionDto>> ListFuelConsumptionAsync(CancellationToken cancellationToken) =>
-        context.Trucks.AsNoTracking()
-            .Select(truck => new FuelConsumptionDto
+        context.Vehicles.AsNoTracking()
+            .Where(vehicle => vehicle.FuelEntries.Any())
+            .Select(vehicle => new FuelConsumptionDto
             {
-                TruckId = truck.Id,
-                TruckNumber = truck.TruckNumber,
-                TotalDistanceKm = truck.Trips.Sum(trip => trip.ActualDistanceKm),
-                TotalFuelLiters = truck.FuelEntries.Sum(entry => entry.QuantityLiters)
+                VehicleId = vehicle.Id,
+                VehicleNumber = vehicle.VehicleNumber,
+                TotalDistanceKm = vehicle.Trips.Sum(trip => trip.ActualDistanceKm),
+                TotalFuelLiters = vehicle.FuelEntries.Sum(entry => entry.QuantityLiters)
             })
             .ToListAsync(cancellationToken);
 
     public Task<List<FuelCostDto>> ListFuelCostsAsync(CancellationToken cancellationToken) =>
-        context.Trucks.AsNoTracking()
-            .Select(truck => new
+        context.Vehicles.AsNoTracking()
+            .Where(vehicle => vehicle.FuelEntries.Any())
+            .Select(vehicle => new
             {
-                truck.Id,
-                truck.TruckNumber,
-                DistanceKm = truck.Trips.Sum(trip => trip.ActualDistanceKm),
-                FuelCost = truck.FuelEntries.Sum(entry => entry.TotalAmount)
+                vehicle.Id,
+                vehicle.VehicleNumber,
+                DistanceKm = vehicle.Trips.Sum(trip => trip.ActualDistanceKm),
+                FuelCost = vehicle.FuelEntries.Sum(entry => entry.TotalAmount)
             })
-            .Select(truck => new FuelCostDto
+            .Select(vehicle => new FuelCostDto
             {
-                TruckId = truck.Id,
-                TruckNumber = truck.TruckNumber,
-                TotalFuelCost = truck.FuelCost,
-                FuelCostPerKm = truck.DistanceKm == 0 ? 0 : truck.FuelCost / truck.DistanceKm
+                VehicleId = vehicle.Id,
+                VehicleNumber = vehicle.VehicleNumber,
+                TotalFuelCost = vehicle.FuelCost,
+                FuelCostPerKm = vehicle.DistanceKm == 0 ? 0 : vehicle.FuelCost / vehicle.DistanceKm
             })
             .ToListAsync(cancellationToken);
 
@@ -61,8 +63,9 @@ internal sealed class AnalyticsRepository(FleetDbContext context) : IAnalyticsRe
                 driver.Id,
                 driver.DriverName,
                 CompletedTrips = driver.Trips.Count(trip => trip.TripStatus == TripStatusEnum.Completed),
-                BreakdownCount = driver.Trips.SelectMany(trip => trip.TruckBreakdowns).Count(),
+                BreakdownCount = driver.Trips.SelectMany(trip => trip.VehicleBreakdowns).Count(),
                 DistanceKm = driver.Trips.Sum(trip => trip.ActualDistanceKm),
+                FuelDistanceKm = driver.Trips.Where(trip => trip.ActualFuelLiters > 0).Sum(trip => trip.ActualDistanceKm),
                 FuelLiters = driver.Trips.Sum(trip => trip.ActualFuelLiters)
             })
             .Select(driver => new DriverScoreDto
@@ -72,7 +75,7 @@ internal sealed class AnalyticsRepository(FleetDbContext context) : IAnalyticsRe
                 CompletedTrips = driver.CompletedTrips,
                 BreakdownCount = driver.BreakdownCount,
                 TotalDistanceKm = driver.DistanceKm,
-                FuelEfficiency = driver.FuelLiters == 0 ? 0 : driver.DistanceKm / driver.FuelLiters
+                FuelEfficiency = driver.FuelLiters > 0 ? driver.FuelDistanceKm / driver.FuelLiters : null
             })
             .ToListAsync(cancellationToken);
 
@@ -86,8 +89,9 @@ internal sealed class AnalyticsRepository(FleetDbContext context) : IAnalyticsRe
                 : (row.Trip.FreightAmount - row.Expense) / row.Trip.FreightAmount * 100), cancellationToken);
 
     public Task<decimal?> SumTripDistanceAsync(CancellationToken cancellationToken) =>
-        context.Trips.SumAsync(trip => (decimal?)trip.ActualDistanceKm, cancellationToken);
+        context.Trips.Where(trip => trip.ActualFuelLiters > 0)
+            .SumAsync(trip => (decimal?)trip.ActualDistanceKm, cancellationToken);
 
     public Task<decimal?> SumTripFuelAsync(CancellationToken cancellationToken) =>
-        context.Trips.SumAsync(trip => (decimal?)trip.ActualFuelLiters, cancellationToken);
+        context.Trips.Where(trip => trip.ActualFuelLiters > 0).SumAsync(trip => trip.ActualFuelLiters, cancellationToken);
 }

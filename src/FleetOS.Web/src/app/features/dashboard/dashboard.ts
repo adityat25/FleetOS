@@ -12,7 +12,7 @@ import { Table } from '../../shared/table';
 import { Loading, PageHeader, readableLabel, State } from '../../shared/ui';
 
 interface FleetSummary {
-  fleet: { totalTrucks: number; availableTrucks: number; trucksOnTrip: number };
+  fleet: { totalVehicles: number; availableVehicles: number; vehiclesOnTrip: number };
   drivers: { totalDrivers: number; availableDrivers: number; driversOnTrip: number };
   trips: { tripsThisMonth: number };
 }
@@ -23,7 +23,7 @@ interface StatusCount {
 interface RecentTrip {
   tripId: string;
   tripNumber: string;
-  truckNumber: string;
+  vehicleNumber: string;
   driverName: string;
   customerName: string;
   status: string;
@@ -132,7 +132,9 @@ export class Dashboard {
   private readonly refresh = signal(0);
   private readonly updates = toObservable(this.refresh);
   protected readonly summary = this.ops ? this.fetch<FleetSummary>('summary') : null;
-  protected readonly trucks = this.ops ? this.fetch<readonly StatusCount[]>('truck-status') : null;
+  protected readonly vehicles = this.ops
+    ? this.fetch<readonly StatusCount[]>('vehicle-status')
+    : null;
   protected readonly drivers = this.ops
     ? this.fetch<readonly StatusCount[]>('driver-status')
     : null;
@@ -147,7 +149,7 @@ export class Dashboard {
   protected readonly tripColumns = [
     column('tripNumber', 'Trip'),
     column('customerName', 'Customer'),
-    column('truckNumber', 'Truck'),
+    column('vehicleNumber', 'Vehicle'),
     column('driverName', 'Driver'),
     column('status', 'Status', 'badge'),
   ];
@@ -174,12 +176,12 @@ export class Dashboard {
       const { fleet, drivers, trips } = summary.data;
       return [
         this.metric(
-          'truck',
-          'Total trucks',
-          fleet.totalTrucks,
-          fleet.availableTrucks + ' available',
+          'car-front',
+          'Total vehicles',
+          fleet.totalVehicles,
+          fleet.availableVehicles + ' available',
         ),
-        this.metric('route', 'Trucks on trip', fleet.trucksOnTrip, 'Current fleet status'),
+        this.metric('route', 'Vehicles on trip', fleet.vehiclesOnTrip, 'Current fleet status'),
         this.metric(
           'users',
           'Total drivers',

@@ -1,6 +1,6 @@
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Repositories;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +13,7 @@ internal sealed class DriverAssignmentRepository(FleetDbContext context)
         Entities
             .AsNoTracking()
             .Include(x => x.Driver)
-            .Include(x => x.Truck)
+            .Include(x => x.Vehicle)
             .OrderByDescending(x => x.AssignedDate)
             .ToPageAsync(request, cancellationToken);
 
@@ -21,6 +21,6 @@ internal sealed class DriverAssignmentRepository(FleetDbContext context)
         Entities
             .AsNoTracking()
             .Include(x => x.Driver)
-            .Include(x => x.Truck)
+            .Include(x => x.Vehicle)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

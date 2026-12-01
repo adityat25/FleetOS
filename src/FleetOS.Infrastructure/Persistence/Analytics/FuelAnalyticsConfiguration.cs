@@ -39,15 +39,15 @@ public class FuelAnalyticsConfiguration
         builder.HasIndex(x =>
             new
             {
-                x.TruckId,
+                x.VehicleId,
                 x.Year,
                 x.Month
             })
             .IsUnique();
 
-        builder.HasOne(x => x.Truck)
+        builder.HasOne(x => x.Vehicle)
     .WithMany(x => x.FuelAnalytics)
-    .HasForeignKey(x => x.TruckId)
+    .HasForeignKey(x => x.VehicleId)
     .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -11,7 +11,7 @@ internal sealed class FuelEntryRepository(FleetDbContext context)
 {
     private IQueryable<FuelEntry> WithDetails => Entities
         .Include(x => x.Trip)
-        .Include(x => x.Truck)
+        .Include(x => x.Vehicle)
         .Include(x => x.Driver);
 
     public Task<FuelEntry> GetRequiredWithDetailsAsync(Guid id, CancellationToken cancellationToken) =>

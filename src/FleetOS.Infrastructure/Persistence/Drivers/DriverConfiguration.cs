@@ -11,6 +11,8 @@ public sealed class DriverConfiguration
         EntityTypeBuilder<Driver> builder)
     {
         base.Configure(builder);
+        builder.Property(driver => driver.DriverStatus).IsConcurrencyToken();
+        builder.Property(driver => driver.IsDeleted).IsConcurrencyToken();
 
         builder.HasIndex(x => x.DriverCode)
             .IsUnique();

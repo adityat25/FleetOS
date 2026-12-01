@@ -2,9 +2,10 @@ import { permission } from '../../core/access';
 import { ResourceKey } from '../../core/navigation';
 import { column as c, options } from '../../shared/records';
 import { billingRecords } from './catalog-billing';
-import { fleetRecords } from './catalog-fleet';
+import { fleetRecords, vehicleTypes } from './catalog-fleet';
 import {
   datetime,
+  Field,
   field,
   memo,
   money,
@@ -33,7 +34,32 @@ const expenseType = options(
 );
 const customerType = options('Individual', 'Company', 'Broker', 'Transporter');
 
-const truck = reference('truckId', 'Truck', { resource: 'trucks', labelKey: 'truckNumber' });
+const primaryVehicle = reference('vehicleId', 'Primary vehicle', {
+  resource: 'vehicles',
+  labelKey: 'vehicleNumber',
+  params: { towable: false },
+});
+const fuelVehicle = reference('vehicleId', 'Vehicle', {
+  resource: 'vehicles',
+  labelKey: 'vehicleNumber',
+  params: { usesFuel: true },
+});
+const attachments = field('attachedVehicleIds', 'references', {
+  label: 'Trailers and containers',
+  wide: true,
+  required: false,
+  reference: {
+    resource: 'vehicles',
+    labelKey: 'vehicleNumber',
+    params: { towable: true },
+    initialItems: (row) => {
+      const items = row['vehicleAttachments'];
+      return Array.isArray(items)
+        ? items.map((item) => ({ id: String(item.vehicleId), label: String(item.vehicleNumber) }))
+        : [];
+    },
+  },
+});
 const driver = reference('driverId', 'Driver', { resource: 'drivers', labelKey: 'driverName' });
 const customer = reference('customerId', 'Customer', {
   resource: 'customers',
@@ -53,17 +79,27 @@ const route = reference(
 const odometer = (key: string, label = 'Odometer record') =>
   reference(key, label, { resource: 'odometers', labelKey: 'odometerReading' }, false);
 
-const tripFields = [
+const journeyFields = [
   customer,
-  truck,
+  primaryVehicle,
   driver,
   route,
   text('sourceLocation', 250, 'Origin'),
   text('destinationLocation', 250, 'Destination'),
-  money('freightAmount', 'Freight amount (₹)'),
-  number('loadWeight'),
-  select('weightUnit', weightUnit),
+];
+const tripFields: readonly Field[] = [
+  money('freightAmount', 'Trip charge (₹)'),
+  number('loadWeight', 'Cargo weight', {
+    required: false,
+    requiredWhen: (values) => values['weightUnit'] != null,
+  }),
+  {
+    ...select('weightUnit', weightUnit, 'Cargo weight unit'),
+    required: false,
+    requiredWhen: (values) => values['loadWeight'] != null,
+  },
   select('tripType', tripType),
+  attachments,
   memo('remarks', 500),
 ];
 const customerFields = [
@@ -87,7 +123,7 @@ const routeFields = [
   number('distanceKm', 'Distance (km)', { min: 0.01 }),
 ];
 const fuelFields = [
-  odometer('truckOdometerHistoryId'),
+  odometer('vehicleOdometerHistoryId'),
   datetime('fuelDate'),
   optional('fuelStationName', 250),
   optional('fuelStationLocation'),
@@ -117,8 +153,8 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
       c('tripStatus', 'Status', 'badge', tripStatus),
       c('bookingDate', 'Booked', 'date'),
     ],
-    create: [...tripFields.slice(0, 6), datetime('bookingDate'), ...tripFields.slice(6)],
-    edit: tripFields,
+    create: [...journeyFields, datetime('bookingDate'), ...tripFields],
+    edit: [...journeyFields, ...tripFields],
     extras: [
       c('actualStartDate', 'Started', 'datetime'),
       c('actualEndDate', 'Completed', 'datetime'),
@@ -149,7 +185,10 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
           datetime('actualEndDate', 'End time'),
           odometer('endOdometerHistoryId', 'End odometer record'),
           number('actualDistanceKm', 'Distance travelled (km)'),
-          number('actualFuelLiters', 'Fuel used (L)'),
+          number('actualFuelLiters', 'Fuel used (L)', {
+            required: false,
+            when: (_, row) => row?.['vehicleUsesFuel'] === true,
+          }),
           number('actualTravelHours', 'Travel time (hours)'),
           money('actualTollAmount', 'Tolls (₹)', { default: 0 }),
         ],
@@ -168,6 +207,11 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
     ],
     collections: [
       {
+        key: 'vehicleAttachments',
+        title: 'Trailer and container attachments',
+        columns: [c('vehicleNumber', 'Vehicle'), c('vehicleType', 'Type', 'text', vehicleTypes)],
+      },
+      {
         key: 'statusHistories',
         title: 'Status history',
         columns: [
@@ -181,13 +225,13 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
   fuel: {
     columns: [
       c('tripNumber', 'Trip'),
-      c('truckNumber', 'Truck'),
+      c('vehicleNumber', 'Vehicle'),
       c('fuelDate', 'Fuel date', 'datetime'),
       c('quantityLiters', 'Quantity (L)'),
       c('fuelStationName', 'Fuel station'),
       c('totalAmount', 'Total', 'money'),
     ],
-    create: [trip, truck, driver, ...fuelFields],
+    create: [trip, fuelVehicle, driver, ...fuelFields],
     edit: fuelFields,
   },
   expenses: {

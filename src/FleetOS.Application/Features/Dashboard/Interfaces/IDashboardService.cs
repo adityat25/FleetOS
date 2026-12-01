@@ -11,8 +11,8 @@ public interface IDashboardService
 
     Task<Result<
         IReadOnlyCollection<
-            DashboardTruckStatusDto>>>
-        GetTruckStatusAsync(
+            DashboardVehicleStatusDto>>>
+        GetVehicleStatusAsync(
             CancellationToken cancellationToken);
 
     Task<Result<

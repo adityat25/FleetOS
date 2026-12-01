@@ -6,8 +6,9 @@ using FleetOS.Domain.Entities.Customers;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Shared;
 using FleetOS.Domain.Entities.Trips;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Infrastructure.Persistence.Extensions;
+using FleetOS.Infrastructure.Persistence.Vehicles;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 
@@ -21,7 +22,7 @@ public class FleetDbContext : DbContext, IUnitOfWork
     {
     }
 
-    public DbSet<Truck> Trucks => Set<Truck>();
+    public DbSet<Vehicle> Vehicles => Set<Vehicle>();
 
     public DbSet<Driver> Drivers => Set<Driver>();
 
@@ -43,10 +44,10 @@ public class FleetDbContext : DbContext, IUnitOfWork
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 
-    public DbSet<TruckDocument> TruckDocuments => Set<TruckDocument>();
-    public DbSet<TruckLoan> TruckLoans => Set<TruckLoan>();
-    public DbSet<TruckBreakdown> TruckBreakdowns => Set<TruckBreakdown>();
-    public DbSet<TruckOdometerHistory> TruckOdometerHistories => Set<TruckOdometerHistory>();
+    public DbSet<VehicleDocument> VehicleDocuments => Set<VehicleDocument>();
+    public DbSet<VehicleLoan> VehicleLoans => Set<VehicleLoan>();
+    public DbSet<VehicleBreakdown> VehicleBreakdowns => Set<VehicleBreakdown>();
+    public DbSet<VehicleOdometerHistory> VehicleOdometerHistories => Set<VehicleOdometerHistory>();
 
     public DbSet<DriverDocument> DriverDocuments => Set<DriverDocument>();
     public DbSet<DriverAssignment> DriverAssignments => Set<DriverAssignment>();
@@ -66,6 +67,7 @@ public class FleetDbContext : DbContext, IUnitOfWork
     {
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(FleetDbContext).Assembly);
+        LegacyVehicleSchema.Configure(modelBuilder);
         modelBuilder.ApplyEnumConversions();
         ApplySoftDeleteQueryFilters(modelBuilder);
         base.OnModelCreating(modelBuilder);

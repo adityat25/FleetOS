@@ -1,0 +1,79 @@
+<app-page-header title="Reports" description="Analyse fleet performance and financial activity." />
+<nav class="section-tabs" aria-label="Available reports">
+  @for (item of reports; track item.key) {
+    <a
+      [routerLink]="['/reports', item.key]"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+      class="button button-quiet tab"
+      >{{ item.title }}</a
+    >
+  }
+</nav>
+<div class="stack">
+  @let data = state();
+  @if (
+    data &&
+    data.state === 'ready' &&
+    data.data.length &&
+    (report.key === 'revenue' || report.key === 'monthly-profit')
+  ) {
+    <app-revenue-chart
+      [rows]="data.data"
+      [valueKey]="report.key === 'revenue' ? 'amount' : 'revenue'"
+    />
+  }
+
+  @if (report.key === 'fleet-kpis' && data && data.state === 'ready' && data.data[0]; as row) {
+    <section class="kpi-grid" aria-label="Fleet KPIs">
+      @for (column of columns; track column.key) {
+        <article class="card kpi-card">
+          <h2 class="kpi-label">{{ column.label }}</h2>
+          <p class="kpi-value">{{ format(row[column.key], column) }}</p>
+        </article>
+      }
+    </section>
+  } @else {
+    <section class="card">
+      <header class="card-header">
+        <h2>{{ report.title }}</h2>
+      </header>
+      @if (!data || data.state === 'loading') {
+        <app-loading label="Loading report" />
+      } @else if (data.state === 'error') {
+        <app-state
+          title="Report unavailable"
+          [message]="data.error"
+          kind="error"
+          [retryable]="true"
+          (retry)="reload()"
+        />
+      } @else {
+        @if (data.data.length) {
+          <div class="table-tools">
+            <div class="control-with-icon">
+              <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
+              <label class="sr-only" for="report-search">Search report</label>
+              <input
+                #searchBox
+                id="report-search"
+                class="control"
+                type="search"
+                placeholder="Search report…"
+                (input)="search.set(searchBox.value)"
+              />
+            </div>
+          </div>
+        }
+        <app-table
+          [label]="report.title"
+          [columns]="columns"
+          [rows]="data.data"
+          [search]="search()"
+          [detailsBase]="detailsBase"
+          emptyMessage="The report will populate as relevant records become available."
+        />
+      }
+    </section>
+  }
+</div>

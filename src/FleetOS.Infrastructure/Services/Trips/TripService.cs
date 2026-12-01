@@ -1,448 +1,249 @@
-﻿using AutoMapper;
+using AutoMapper;
 using FleetOS.Application.Common.Pagination;
-using FleetOS.Application.Constants;
 using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Application.Features.Trips.Interfaces;
-using FleetOS.Application.Helpers;
 using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Customers;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Trips;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Trips;
 
-public class TripService : ITripService
+public sealed class TripService(
+    IRepository<Customer> customers,
+    IVehicleRepository vehicles,
+    IRepository<Driver> drivers,
+    IRepository<TripStatusHistory> history,
+    ITripRepository trips,
+    IUnitOfWork unitOfWork,
+    IMapper mapper) : ITripService
 {
-    private readonly IRepository<Customer> _customers;
-    private readonly IRepository<Truck> _trucks;
-    private readonly IRepository<Driver> _drivers;
-    private readonly IRepository<TripStatusHistory> _tripStatusHistories;
-    private readonly ITripRepository _tripRepository;
-    private readonly IUnitOfWork _unitOfWork;
-    private readonly IMapper _mapper;
-
-    public TripService(
-        IRepository<Customer> customers,
-        IRepository<Truck> trucks,
-        IRepository<Driver> drivers,
-        IRepository<TripStatusHistory> tripStatusHistories,
-        ITripRepository tripRepository,
-        IUnitOfWork unitOfWork,
-        IMapper mapper)
+    public async Task<Result<TripDto>> CreateAsync(CreateTripRequest request, CancellationToken ct)
     {
-        _customers = customers;
-        _trucks = trucks;
-        _drivers = drivers;
-        _tripStatusHistories = tripStatusHistories;
-        _tripRepository = tripRepository;
-        _unitOfWork = unitOfWork;
-        _mapper = mapper;
+        var validation = await ValidatePlanAsync(request, true, ct);
+        if (!validation.Success)
+            return Result<TripDto>.Failure(validation.Message);
+
+        var selection = await SelectVehiclesAsync(request.VehicleId, request.AttachedVehicleIds ?? [], false, true, ct);
+        if (!selection.Success)
+            return Result<TripDto>.Failure(selection.Message);
+
+        var tripNumber = $"TRIP-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
+        var trip = new Trip(tripNumber, request.CustomerId, request.VehicleId, request.DriverId, request.RouteId,
+            request.SourceLocation, request.DestinationLocation, request.BookingDate, request.FreightAmount,
+            request.LoadWeight, request.WeightUnit, request.TripType, remarks: request.Remarks);
+        trip.SetVehicleAttachments(selection.Data!.Attachments);
+
+        await trips.AddAsync(trip, ct);
+        var saved = await RecordStatusAsync(trip, "Trip created", "Trip created.", ct);
+        return saved.Success ? Result<TripDto>.Ok(mapper.Map<TripDto>(trip), saved.Message) : Result<TripDto>.Failure(saved.Message);
     }
 
-    public async Task<Result<TripDto>>
-     CreateAsync(
-         CreateTripRequest request,
-         CancellationToken cancellationToken)
+    public async Task<Result<PagedResult<TripDto>>> GetAllAsync(PagedRequest request, CancellationToken ct)
     {
-        var customerExists =
-            await _customers.ExistsAsync(
-                    x =>
-                        x.Id ==
-                        request.CustomerId,
-                    cancellationToken);
-
-        if (!customerExists)
+        var page = await trips.GetPageAsync(request, ct);
+        return Result<PagedResult<TripDto>>.Ok(new()
         {
-            return Result<TripDto>.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Customer));
-        }
-
-        var truck =
-            await _trucks.GetByIdAsync(request.TruckId, cancellationToken);
-
-        if (truck is null)
-        {
-            return Result<TripDto>.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Truck));
-        }
-
-        if (truck.TruckStatus !=
-            TruckStatusEnum.Available)
-        {
-            return Result<TripDto>.Failure(
-                "Truck is not available.");
-        }
-
-        var driver =
-            await _drivers.GetByIdAsync(request.DriverId, cancellationToken);
-
-        if (driver is null)
-        {
-            return Result<TripDto>.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Driver));
-        }
-
-        if (driver.DriverStatus !=
-            DriverStatusEnum.Available)
-        {
-            return Result<TripDto>.Failure(
-                "Driver is not available.");
-        }
-
-        var tripNumber =
-            $"TRIP-{DateTime.UtcNow:yyyyMMddHHmmss}";
-
-        var trip =
-            new Trip(
-                tripNumber,
-                request.CustomerId,
-                request.TruckId,
-                request.DriverId,
-                request.RouteId,
-                request.SourceLocation,
-                request.DestinationLocation,
-                request.BookingDate,
-                request.FreightAmount,
-                request.LoadWeight,
-                request.WeightUnit,
-                request.TripType);
-
-        await _tripRepository.AddAsync(trip, cancellationToken);
-
-        await _tripStatusHistories.AddAsync(
-                new TripStatusHistory(
-                    trip.Id,
-                    TripStatusEnum.Planned,
-                    "Trip created"),
-                cancellationToken);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result<TripDto>.Ok(
-            _mapper.Map<TripDto>(
-                trip),
-            MessageHelper.Created(
-                EntityNames.Trip));
+            Items = mapper.Map<List<TripDto>>(page.Items),
+            PageNumber = page.PageNumber,
+            PageSize = page.PageSize,
+            TotalRecords = page.TotalRecords
+        });
     }
 
-
-    public async Task<
-    Result<PagedResult<TripDto>>>
-    GetAllAsync(
-        PagedRequest request,
-        CancellationToken cancellationToken)
+    public async Task<Result<TripDetailDto>> GetByIdAsync(Guid id, CancellationToken ct)
     {
-        var page = await _tripRepository.GetPageAsync(request, cancellationToken);
-
-        var items =
-            _mapper.Map<
-                List<TripDto>>(
-                    page.Items);
-
-        var result =
-            new PagedResult<TripDto>
-            {
-                Items = items,
-                PageNumber =
-                    request.PageNumber,
-                PageSize =
-                    request.PageSize,
-                TotalRecords =
-                    page.TotalRecords
-            };
-
-        return Result<
-            PagedResult<TripDto>>
-            .Ok(result);
+        var trip = await trips.GetDetailsAsync(id, ct);
+        return trip is null
+            ? Result<TripDetailDto>.Failure("Trip not found.")
+            : Result<TripDetailDto>.Ok(mapper.Map<TripDetailDto>(trip));
     }
 
-    public async Task<
-    Result<TripDetailDto>>
-    GetByIdAsync(
-        Guid id,
-        CancellationToken cancellationToken)
+    public async Task<Result> UpdateAsync(Guid id, UpdateTripRequest request, CancellationToken ct)
     {
-        var trip =
-            await _tripRepository.GetDetailsAsync(id, cancellationToken);
-
+        var trip = await trips.GetWithAttachmentsAsync(id, ct);
         if (trip is null)
-        {
-            return Result<
-                TripDetailDto>
-                .Failure(
-                    MessageHelper.NotFound(
-                        EntityNames.Trip));
-        }
+            return Result.Failure("Trip not found.");
+        if (trip.TripStatus != TripStatusEnum.Planned)
+            return Result.Failure("Only planned trips can be updated.");
 
-        return Result<
-            TripDetailDto>
-            .Ok(
-                _mapper.Map<
-                    TripDetailDto>(
-                        trip));
+        var validation = await ValidatePlanAsync(request, false, ct);
+        if (!validation.Success)
+            return validation;
+
+        var attached = request.AttachedVehicleIds ?? AttachmentIds(trip);
+        var selection = await SelectVehiclesAsync(request.VehicleId, attached, request.VehicleId == trip.VehicleId, false, ct);
+        if (!selection.Success)
+            return selection;
+
+        trip.Update(request.CustomerId, request.VehicleId, request.DriverId, request.RouteId, request.SourceLocation,
+            request.DestinationLocation, request.FreightAmount, request.LoadWeight, request.WeightUnit, request.TripType, request.Remarks);
+        trip.SetVehicleAttachments(selection.Data!.Attachments);
+        return await SaveAsync("Trip updated.", ct);
     }
 
-    public async Task<Result>
-    UpdateAsync(
-        Guid id,
-        UpdateTripRequest request,
-        CancellationToken cancellationToken)
+    public async Task<Result> DeleteAsync(Guid id, CancellationToken ct)
     {
-        var trip =
-            await _tripRepository.GetByIdAsync(id, cancellationToken);
-
+        var trip = await trips.GetByIdAsync(id, ct);
         if (trip is null)
-        {
-            return Result.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Trip));
-        }
-
-        if (trip.TripStatus !=
-            TripStatusEnum.Planned)
-        {
-            return Result.Failure(
-                "Only planned trips can be updated.");
-        }
-
-        trip.Update(
-            request.CustomerId,
-            request.TruckId,
-            request.DriverId,
-            request.RouteId,
-            request.SourceLocation,
-            request.DestinationLocation,
-            request.FreightAmount,
-            request.LoadWeight,
-            request.WeightUnit,
-            request.TripType,
-            request.Remarks);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            MessageHelper.Updated(
-                EntityNames.Trip));
-    }
-
-    public async Task<Result>
-    DeleteAsync(
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        var trip =
-            await _tripRepository.GetByIdAsync(id, cancellationToken);
-
-        if (trip is null)
-        {
-            return Result.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Trip));
-        }
-
-        if (trip.TripStatus !=
-            TripStatusEnum.Planned)
-        {
-            return Result.Failure(
-                "Only planned trips can be deleted.");
-        }
+            return Result.Failure("Trip not found.");
+        if (trip.TripStatus != TripStatusEnum.Planned)
+            return Result.Failure("Only planned trips can be deleted.");
 
         trip.SoftDelete();
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            MessageHelper.Deleted(
-                EntityNames.Trip));
+        return await SaveAsync("Trip deleted.", ct);
     }
 
-    public async Task<Result>
-    StartTripAsync(
-        Guid id,
-        StartTripRequest request,
-        CancellationToken cancellationToken)
+    public async Task<Result> StartTripAsync(Guid id, StartTripRequest request, CancellationToken ct)
     {
-        var trip =
-            await _tripRepository.GetByIdAsync(id, cancellationToken);
-
+        var trip = await trips.GetWithAttachmentsAsync(id, ct);
         if (trip is null)
-        {
-            return Result.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Trip));
-        }
+            return Result.Failure("Trip not found.");
+        if (trip.TripStatus != TripStatusEnum.Planned)
+            return Result.Failure("Only planned trips can be started.");
 
-        if (trip.TripStatus !=
-            TripStatusEnum.Planned)
-        {
-            return Result.Failure(
-                "Trip already started.");
-        }
+        var selection = await SelectVehiclesAsync(trip.VehicleId, AttachmentIds(trip), true, true, ct);
+        if (!selection.Success)
+            return selection;
 
-        trip.StartTrip(
-            request.StartOdometerHistoryId,
-            request.ActualStartDate);
+        var driver = await drivers.GetByIdAsync(trip.DriverId, ct);
+        if (driver is null || driver.DriverStatus != DriverStatusEnum.Available)
+            return Result.Failure("The assigned driver is unavailable.");
 
-        await _tripStatusHistories.AddAsync(
-                new TripStatusHistory(
-                    trip.Id,
-                    TripStatusEnum.InTransit,
-                    "Trip started"),
-                cancellationToken);
-
-        var truck =
-            await _trucks.GetRequiredByIdAsync(trip.TruckId, cancellationToken);
-
-        truck.ChangeStatus(
-            TruckStatusEnum.OnTrip);
-
-        var driver =
-            await _drivers.GetRequiredByIdAsync(trip.DriverId, cancellationToken);
-
-        driver.ChangeStatus(
-            DriverStatusEnum.OnTrip);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            "Trip started successfully.");
+        trip.StartTrip(request.StartOdometerHistoryId, request.ActualStartDate);
+        SetVehicleStatus(selection.Data!, VehicleStatusEnum.OnTrip);
+        driver.ChangeStatus(DriverStatusEnum.OnTrip);
+        return await RecordStatusAsync(trip, "Trip started", "Trip started successfully.", ct);
     }
 
-    public async Task<Result>
-        CompleteTripAsync(
-            Guid id,
-            CompleteTripRequest request,
-            CancellationToken cancellationToken)
+    public async Task<Result> CompleteTripAsync(Guid id, CompleteTripRequest request, CancellationToken ct)
     {
-        var trip =
-            await _tripRepository.GetByIdAsync(id, cancellationToken);
-
+        var trip = await trips.GetWithAttachmentsAsync(id, ct);
         if (trip is null)
-        {
-            return Result.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Trip));
-        }
+            return Result.Failure("Trip not found.");
+        if (trip.TripStatus != TripStatusEnum.InTransit)
+            return Result.Failure("Trip is not in progress.");
 
-        if (trip.TripStatus !=
-            TripStatusEnum.InTransit)
-        {
-            return Result.Failure(
-                "Trip is not in progress.");
-        }
+        var selection = await SelectVehiclesAsync(trip.VehicleId, AttachmentIds(trip), true, false, ct);
+        if (!selection.Success)
+            return selection;
+        var fleet = selection.Data!;
+        if (request.ActualFuelLiters is < 0 || (!fleet.Primary.UsesFuel && request.ActualFuelLiters is > 0))
+            return Result.Failure("Enter a nonnegative fuel reading for a vehicle that uses recorded fuel.");
 
-        trip.CompleteTrip(
-            request.EndOdometerHistoryId,
-            request.ActualEndDate,
-            request.ActualDistanceKm,
-            request.ActualFuelLiters,
-            request.ActualTravelHours,
-            request.ActualTollAmount);
-
-        await _tripStatusHistories.AddAsync(
-                new TripStatusHistory(
-                    trip.Id,
-                    TripStatusEnum.Completed,
-                    "Trip completed"),
-                cancellationToken);
-
-        var truck =
-            await _trucks.GetRequiredByIdAsync(trip.TruckId, cancellationToken);
-
-        truck.ChangeStatus(
-            TruckStatusEnum.Available);
-
-        var driver =
-            await _drivers.GetRequiredByIdAsync(trip.DriverId, cancellationToken);
-
-        driver.ChangeStatus(
-            DriverStatusEnum.Available);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            "Trip completed successfully.");
+        trip.CompleteTrip(request.EndOdometerHistoryId, request.ActualEndDate, request.ActualDistanceKm,
+            fleet.Primary.UsesFuel ? request.ActualFuelLiters : null, request.ActualTravelHours, request.ActualTollAmount);
+        await ReleaseAsync(trip, fleet, ct);
+        return await RecordStatusAsync(trip, "Trip completed", "Trip completed successfully.", ct);
     }
 
-    public async Task<Result>
-        AddAdvanceAsync(
-            Guid id,
-            AddAdvanceRequest request,
-            CancellationToken cancellationToken)
+    public async Task<Result> AddAdvanceAsync(Guid id, AddAdvanceRequest request, CancellationToken ct)
     {
-        var trip =
-            await _tripRepository.GetByIdAsync(id, cancellationToken);
-
+        var trip = await trips.GetByIdAsync(id, ct);
         if (trip is null)
-        {
-            return Result.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Trip));
-        }
+            return Result.Failure("Trip not found.");
 
-        trip.AddAdvance(
-            request.Amount);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            "Advance added successfully.");
+        trip.AddAdvance(request.Amount);
+        return await SaveAsync("Advance added successfully.", ct);
     }
 
-    public async Task<Result>
-        CancelTripAsync(
-            Guid id,
-            CancelTripRequest request,
-            CancellationToken cancellationToken)
+    public async Task<Result> CancelTripAsync(Guid id, CancelTripRequest request, CancellationToken ct)
     {
-        var trip =
-            await _tripRepository.GetByIdAsync(id, cancellationToken);
-
+        var trip = await trips.GetWithAttachmentsAsync(id, ct);
         if (trip is null)
+            return Result.Failure("Trip not found.");
+        if (trip.TripStatus is TripStatusEnum.Completed or TripStatusEnum.Cancelled)
+            return Result.Failure("Completed or cancelled trips cannot be cancelled.");
+
+        if (trip.TripStatus == TripStatusEnum.InTransit)
         {
-            return Result.Failure(
-                MessageHelper.NotFound(
-                    EntityNames.Trip));
+            var selection = await SelectVehiclesAsync(trip.VehicleId, AttachmentIds(trip), true, false, ct);
+            if (!selection.Success)
+                return selection;
+            await ReleaseAsync(trip, selection.Data!, ct);
         }
 
-        if (trip.TripStatus ==
-            TripStatusEnum.Completed)
-        {
-            return Result.Failure(
-                "Completed trip cannot be cancelled.");
-        }
-
-        trip.Cancel(
-            request.Remarks);
-
-        await _tripStatusHistories.AddAsync(
-                new TripStatusHistory(
-                    trip.Id,
-                    TripStatusEnum.Cancelled,
-                    request.Remarks),
-                cancellationToken);
-
-        var truck =
-            await _trucks.GetRequiredByIdAsync(trip.TruckId, cancellationToken);
-
-        truck.ChangeStatus(
-            TruckStatusEnum.Available);
-
-        var driver =
-            await _drivers.GetRequiredByIdAsync(trip.DriverId, cancellationToken);
-
-        driver.ChangeStatus(
-            DriverStatusEnum.Available);
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            "Trip cancelled successfully.");
+        trip.Cancel(request.Remarks);
+        return await RecordStatusAsync(trip, request.Remarks, "Trip cancelled successfully.", ct);
     }
+
+    private async Task<Result> ValidatePlanAsync(TripRequestBase request, bool requireDriverAvailable, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.SourceLocation) || string.IsNullOrWhiteSpace(request.DestinationLocation))
+            return Result.Failure("Trip origin and destination are required.");
+        if (request.FreightAmount < 0 || request.LoadWeight is < 0)
+            return Result.Failure("Trip charge and cargo weight must be nonnegative.");
+        if (request.LoadWeight.HasValue != request.WeightUnit.HasValue ||
+            (request.WeightUnit.HasValue && !Enum.IsDefined(request.WeightUnit.Value)))
+            return Result.Failure("Provide both cargo weight and a valid unit, or clear both fields.");
+        if (!await customers.ExistsAsync(customer => customer.Id == request.CustomerId, ct))
+            return Result.Failure("Customer not found.");
+        var driver = await drivers.GetByIdAsync(request.DriverId, ct);
+        if (driver is null || (requireDriverAvailable && driver.DriverStatus != DriverStatusEnum.Available))
+            return Result.Failure("The selected driver is unavailable.");
+        return Result.Ok();
+    }
+
+    private async Task<Result<TripFleet>> SelectVehiclesAsync(
+        Guid primaryId, IReadOnlyList<Guid> attachedIds, bool allowLegacyPrimary, bool requireAvailable, CancellationToken ct)
+    {
+        if (attachedIds.Contains(primaryId) || attachedIds.Distinct().Count() != attachedIds.Count)
+            return Result<TripFleet>.Failure("Choose distinct attachments that differ from the primary vehicle.");
+
+        var selected = await vehicles.ListByIdsAsync([primaryId, .. attachedIds], ct);
+        var primary = selected.Find(vehicle => vehicle.Id == primaryId);
+        if (primary is null || selected.Count != attachedIds.Count + 1)
+            return Result<TripFleet>.Failure("A selected vehicle was not found.");
+        if (primary.IsTowable && (!allowLegacyPrimary || attachedIds.Count > 0))
+            return Result<TripFleet>.Failure("Choose a powered vehicle to operate this trip.");
+        var attachments = selected.Where(vehicle => vehicle.Id != primaryId).ToArray();
+        if (attachments.Any(vehicle => !vehicle.IsTowable))
+            return Result<TripFleet>.Failure("Only trailers and containers can be attached to a trip.");
+        if (requireAvailable && selected.Any(vehicle => vehicle.VehicleStatus != VehicleStatusEnum.Available))
+            return Result<TripFleet>.Failure("The primary vehicle or one of the attachments is unavailable.");
+
+        return Result<TripFleet>.Ok(new TripFleet(primary, attachments));
+    }
+
+    private async Task ReleaseAsync(Trip trip, TripFleet fleet, CancellationToken ct)
+    {
+        SetVehicleStatus(fleet, VehicleStatusEnum.Available);
+        var driver = await drivers.GetByIdAsync(trip.DriverId, ct);
+        if (driver?.DriverStatus == DriverStatusEnum.OnTrip)
+            driver.ChangeStatus(DriverStatusEnum.Available);
+    }
+
+    private static Guid[] AttachmentIds(Trip trip) => trip.VehicleAttachments.Select(attachment => attachment.VehicleId).ToArray();
+
+    private static void SetVehicleStatus(TripFleet fleet, VehicleStatusEnum status)
+    {
+        fleet.Primary.ChangeStatus(status);
+        foreach (var attachment in fleet.Attachments)
+            attachment.ChangeStatus(status);
+    }
+
+    private async Task<Result> RecordStatusAsync(Trip trip, string? remarks, string message, CancellationToken ct)
+    {
+        await history.AddAsync(new TripStatusHistory(trip.Id, trip.TripStatus, remarks), ct);
+        return await SaveAsync(message, ct);
+    }
+
+    private async Task<Result> SaveAsync(string message, CancellationToken ct)
+    {
+        try
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            return Result.Ok(message);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure("The trip, driver, or a selected vehicle changed. Reload and try again.");
+        }
+    }
+
+    private sealed record TripFleet(Vehicle Primary, Vehicle[] Attachments);
 }

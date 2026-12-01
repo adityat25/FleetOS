@@ -2,13 +2,13 @@
 
 public sealed class FuelCostDto
 {
-    public Guid TruckId
+    public Guid VehicleId
     {
         get;
         set;
     }
 
-    public string TruckNumber
+    public string VehicleNumber
     {
         get;
         set;

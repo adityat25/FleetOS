@@ -16,11 +16,15 @@ public sealed class TripDetailDto
 
     public decimal ActualDistanceKm { get; set; }
 
-    public decimal ActualFuelLiters { get; set; }
+    public decimal? ActualFuelLiters { get; set; }
 
-    public decimal LoadWeight { get; set; }
+    public decimal? LoadWeight { get; set; }
 
-    public WeightUnitEnum WeightUnit { get; set; }
+    public WeightUnitEnum? WeightUnit { get; set; }
+
+    public bool VehicleUsesFuel { get; set; }
+
+    public List<TripVehicleAttachmentDto> VehicleAttachments { get; set; } = [];
 
     [OperationalCost]
     public decimal TotalExpense { get; set; }
@@ -39,4 +43,9 @@ public sealed class TripDetailDto
         set;
     }
     = [];
+}
+
+public sealed record TripVehicleAttachmentDto(Guid VehicleId, string VehicleNumber, VehicleTypeEnum VehicleType)
+{
+    public Guid Id => VehicleId;
 }

@@ -1,5 +1,5 @@
 using FleetOS.Application.Common.Pagination;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 
 namespace FleetOS.Application.Repositories;
 

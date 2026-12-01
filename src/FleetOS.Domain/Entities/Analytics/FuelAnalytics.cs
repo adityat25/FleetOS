@@ -1,11 +1,11 @@
 ﻿using FleetOS.Domain.Common;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 
 namespace FleetOS.Domain.Entities.Analytics;
 
 public class FuelAnalytics : BaseEntity<Guid>
 {
-    public Guid TruckId { get; private set; }
+    public Guid VehicleId { get; private set; }
 
     public int Year { get; private set; }
 
@@ -23,14 +23,14 @@ public class FuelAnalytics : BaseEntity<Guid>
 
     public DateTime CalculatedAt { get; private set; }
 
-    public Truck Truck { get; private set; } = null!;
+    public Vehicle Vehicle { get; private set; } = null!;
 
     private FuelAnalytics()
     {
     }
 
     public FuelAnalytics(
-        Guid truckId,
+        Guid vehicleId,
         int year,
         int month,
         decimal totalDistanceKm,
@@ -42,7 +42,7 @@ public class FuelAnalytics : BaseEntity<Guid>
     {
         Id = Guid.NewGuid();
 
-        TruckId = truckId;
+        VehicleId = vehicleId;
 
         Year = year;
 

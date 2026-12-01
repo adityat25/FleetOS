@@ -12,9 +12,9 @@ namespace FleetOS.Application.Features.Trips.DTOs
         public string TripNumber { get; set; }
             = null!;
 
-        public Guid TruckId { get; set; }
+        public Guid VehicleId { get; set; }
 
-        public string TruckNumber { get; set; }
+        public string VehicleNumber { get; set; }
             = null!;
 
         public Guid DriverId { get; set; }
@@ -22,7 +22,7 @@ namespace FleetOS.Application.Features.Trips.DTOs
         public string DriverName { get; set; }
             = null!;
 
-        public Guid? TruckOdometerHistoryId
+        public Guid? VehicleOdometerHistoryId
         {
             get;
             set;

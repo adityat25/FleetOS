@@ -164,6 +164,7 @@ Desktop.ini
 
 Generated/
 Reports/
+!src/FleetOS.Web/src/app/features/reports/
 Exports/
 
 ##########################################################

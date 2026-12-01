@@ -2,7 +2,7 @@
 
 public sealed class FleetKpiDto
 {
-    public decimal AverageMileage
+    public decimal? AverageMileage
     {
         get;
         set;
@@ -20,7 +20,7 @@ public sealed class FleetKpiDto
         set;
     }
 
-    public decimal RevenuePerTruck
+    public decimal RevenuePerVehicle
     {
         get;
         set;

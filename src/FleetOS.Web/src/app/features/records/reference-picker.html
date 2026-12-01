@@ -28,7 +28,7 @@
     <div class="card card-padding stack" [attr.aria-label]="label() + ' options'">
       <div class="field">
         <label [attr.for]="id() + '-search'">{{
-          billingLookup() ? 'Search options' : 'Search this page'
+          serverSearch() ? 'Search options' : 'Search this page'
         }}</label>
         <input
           #term

@@ -14,23 +14,24 @@ public sealed class TripProfile : Profile
                 opt => opt.MapFrom(
                     s => s.Customer.CustomerName))
             .ForMember(
-                d => d.TruckNumber,
+                d => d.VehicleNumber,
                 opt => opt.MapFrom(
-                    s => s.Truck.TruckNumber))
+                    s => s.Vehicle.VehicleNumber))
             .ForMember(
                 d => d.DriverName,
                 opt => opt.MapFrom(
                     s => s.Driver.DriverName));
 
         CreateMap<Trip, TripDetailDto>()
+            .ForMember(dto => dto.VehicleUsesFuel, options => options.MapFrom(trip => trip.Vehicle.UsesFuel))
             .ForMember(
                 d => d.CustomerName,
                 opt => opt.MapFrom(
                     s => s.Customer.CustomerName))
             .ForMember(
-                d => d.TruckNumber,
+                d => d.VehicleNumber,
                 opt => opt.MapFrom(
-                    s => s.Truck.TruckNumber))
+                    s => s.Vehicle.VehicleNumber))
             .ForMember(
                 d => d.DriverName,
                 opt => opt.MapFrom(
@@ -45,6 +46,8 @@ public sealed class TripProfile : Profile
                 d => d.StatusHistories,
                 opt => opt.MapFrom(
                     s => s.StatusHistories));
+
+        CreateMap<TripVehicleAttachment, TripVehicleAttachmentDto>();
 
         CreateMap<
             TripStatusHistory,
@@ -66,9 +69,9 @@ public sealed class TripProfile : Profile
                 opt => opt.MapFrom(
                     s => s.Trip.TripNumber))
             .ForMember(
-                d => d.TruckNumber,
+                d => d.VehicleNumber,
                 opt => opt.MapFrom(
-                    s => s.Truck.TruckNumber))
+                    s => s.Vehicle.VehicleNumber))
             .ForMember(
                 d => d.DriverName,
                 opt => opt.MapFrom(

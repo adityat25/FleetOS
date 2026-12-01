@@ -1,11 +1,14 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
 using FleetOS.API.Authentication;
 using FleetOS.Application.Authentication;
 using FleetOS.Infrastructure.Authentication;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace FleetOS.API.Controllers.Authentication;
@@ -17,6 +20,8 @@ public sealed class AuthController(
     UserManager<StaffUser> users,
     SignInManager<StaffUser> signIn,
     StaffAccounts accounts,
+    StaffSessions sessions,
+    StaffSessionSettings settings,
     IAuthorizationService authorization) : ControllerBase
 {
     private static readonly string[] Permissions =
@@ -24,20 +29,40 @@ public sealed class AuthController(
 
     [AllowAnonymous]
     [HttpGet("csrf")]
-    public IActionResult Csrf() => Ok(new { token = antiforgery.GetAndStoreTokens(HttpContext).RequestToken });
+    public IActionResult Csrf() => Ok(new
+    {
+        token = antiforgery.GetAndStoreTokens(HttpContext).RequestToken,
+        settings.RefreshUrl
+    });
 
     [AllowAnonymous]
     [EnableRateLimiting(WebAuthenticationExtensions.AuthRateLimit)]
     [HttpPost("login")]
-    public async Task<IActionResult> Login(LoginRequest request)
+    public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
     {
         var user = await users.FindByEmailAsync(request.Email.Trim());
         if (user is null || !user.IsEnabled)
             return Unauthorized();
 
-        var result = await signIn.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
-        return result.Succeeded ? NoContent() : Unauthorized();
+        var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+        if (!result.Succeeded || user.TwoFactorEnabled ||
+            await accounts.FindAsync(user.Id, cancellationToken) is not { } account)
+            return Unauthorized();
+
+        await sessions.RevokeAsync(HttpContext, clearCookie: false);
+        var (session, refreshToken) = await sessions.StartAsync(user, cancellationToken);
+        await signIn.SignInWithClaimsAsync(user,
+            new AuthenticationProperties { ExpiresUtc = session.AbsoluteExpiresAt },
+            [new Claim(StaffSessions.SessionClaim, session.Id.ToString())]);
+        StaffSessions.SetRefreshCookie(HttpContext, refreshToken);
+        return Ok(sessions.IssueAccessToken(session, account));
     }
+
+    [AllowAnonymous]
+    [EnableRateLimiting(WebAuthenticationExtensions.AuthRateLimit)]
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RefreshRequest? request) =>
+        await sessions.RefreshAsync(HttpContext, request?.SessionId) is { } token ? Ok(token) : Unauthorized();
 
     [AllowAnonymous]
     [EnableRateLimiting(WebAuthenticationExtensions.AuthRateLimit)]
@@ -71,9 +96,11 @@ public sealed class AuthController(
         return Ok(new { user.Id, user.Email, user.RoleId, user.Role, permissions });
     }
 
+    [AllowAnonymous]
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
+        await sessions.RevokeAsync(HttpContext);
         await signIn.SignOutAsync();
         return NoContent();
     }
@@ -81,6 +108,8 @@ public sealed class AuthController(
     public sealed record LoginRequest(
         [Required, EmailAddress, StringLength(254)] string Email,
         [Required, StringLength(128)] string Password);
+
+    public sealed record RefreshRequest(Guid? SessionId);
 
     public sealed record SetPasswordRequest(
         Guid UserId,

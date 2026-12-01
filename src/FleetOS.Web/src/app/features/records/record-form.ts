@@ -1,12 +1,15 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   inject,
   input,
   OnInit,
   output,
+  signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormControl,
   FormRecord,
@@ -16,7 +19,7 @@ import {
 } from '@angular/forms';
 import { ApiError } from '../../core/api';
 import { apiDate, DataRow, FieldValue, valueLabel } from '../../shared/records';
-import { Field } from './catalog-types';
+import { Field, ReferenceItem } from './catalog-types';
 import { ReferencePicker } from './reference-picker';
 
 export type RecordPayload = Record<string, FieldValue>;
@@ -35,6 +38,7 @@ const whole: ValidatorFn = (control) =>
 })
 export class RecordForm implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroy = inject(DestroyRef);
   readonly fields = input.required<readonly Field[]>();
   readonly record = input<DataRow | null>(null);
   readonly error = input<ApiError | null>(null);
@@ -44,6 +48,7 @@ export class RecordForm implements OnInit {
   readonly saved = output<RecordPayload>();
   readonly cancelled = output<void>();
   readonly form = new FormRecord<FormControl<FieldValue>>({});
+  protected readonly selections = signal<Readonly<Record<string, readonly ReferenceItem[]>>>({});
 
   ngOnInit(): void {
     const record = this.record();
@@ -57,10 +62,43 @@ export class RecordForm implements OnInit {
       } else if (field.max !== undefined) {
         validators.push(Validators.maxLength(field.max));
       }
+      const items = record ? (field.reference?.initialItems?.(record) ?? []) : [];
+      if (field.kind === 'references')
+        this.selections.update((map) => ({ ...map, [field.key]: items }));
       this.form.addControl(
         field.key,
-        new FormControl(this.initialValue(field, record?.[field.key]), validators),
+        new FormControl(
+          field.kind === 'references'
+            ? items.map((item) => item.id)
+            : this.initialValue(field, record?.[field.key]),
+          validators,
+        ),
       );
+    }
+    this.syncFields();
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroy))
+      .subscribe(() => this.syncFields());
+  }
+
+  protected required(field: Field): boolean {
+    return !!field.required || !!field.requiredWhen?.(this.form.getRawValue(), this.record());
+  }
+
+  private syncFields(): void {
+    const values = this.form.getRawValue();
+    for (const field of this.fields()) {
+      const control = this.form.controls[field.key];
+      const visible = field.when?.(values, this.record()) ?? true;
+      if (visible !== control.enabled) {
+        if (visible) control.enable({ emitEvent: false });
+        else control.disable({ emitEvent: false });
+      }
+      if (!field.requiredWhen) continue;
+      if (field.required || field.requiredWhen(values, this.record()))
+        control.addValidators([Validators.required, nonBlank]);
+      else control.removeValidators([Validators.required, nonBlank]);
+      control.updateValueAndValidity({ emitEvent: false });
     }
   }
 
@@ -88,6 +126,7 @@ export class RecordForm implements OnInit {
     const payload: RecordPayload = {};
     for (const field of this.fields()) {
       const control = this.form.controls[field.key];
+      if (control.disabled) continue;
       const value = control.value;
       if (typeof value !== 'string') {
         payload[field.key] = value;
@@ -104,9 +143,34 @@ export class RecordForm implements OnInit {
     this.saved.emit(payload);
   }
 
-  protected choose(field: Field, value: string | null): void {
+  protected choose(field: Field, item: ReferenceItem | null): void {
+    if (field.kind === 'references') {
+      const items = this.selections()[field.key] ?? [];
+      if (item && !items.some((existing) => existing.id === item.id))
+        this.setReferences(field, [...items, item]);
+      return;
+    }
     const control = this.form.controls[field.key];
-    control.setValue(value);
+    control.setValue(item?.id ?? null);
+    control.markAsDirty();
+    control.markAsTouched();
+  }
+
+  protected remove(field: Field, id: string): void {
+    this.setReferences(
+      field,
+      (this.selections()[field.key] ?? []).filter((item) => item.id !== id),
+    );
+  }
+
+  protected selectedIds(field: Field): readonly string[] {
+    return (this.selections()[field.key] ?? []).map((item) => item.id);
+  }
+
+  private setReferences(field: Field, items: readonly ReferenceItem[]): void {
+    this.selections.update((map) => ({ ...map, [field.key]: items }));
+    const control = this.form.controls[field.key];
+    control.setValue(items.map((item) => item.id));
     control.markAsDirty();
     control.markAsTouched();
   }

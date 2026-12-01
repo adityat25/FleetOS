@@ -16,7 +16,7 @@ public sealed class DashboardRecentTripDto
         set;
     } = null!;
 
-    public string TruckNumber
+    public string VehicleNumber
     {
         get;
         set;

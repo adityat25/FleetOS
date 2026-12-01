@@ -1,6 +1,6 @@
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Repositories;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,16 +11,16 @@ internal sealed class ServiceHistoryRepository(FleetDbContext context)
 {
     public Task<PagedResult<ServiceHistory>> GetPageAsync(PagedRequest request, CancellationToken cancellationToken) =>
         Entities
-            .Include(x => x.Truck)
-            .Include(x => x.TruckOdometerHistory)
+            .Include(x => x.Vehicle)
+            .Include(x => x.VehicleOdometerHistory)
             .AsNoTracking()
             .OrderByDescending(x => x.ServiceDate)
             .ToPageAsync(request, cancellationToken);
 
     public Task<ServiceHistory?> GetDetailsAsync(Guid id, CancellationToken cancellationToken) =>
         Entities
-            .Include(x => x.Truck)
-            .Include(x => x.TruckOdometerHistory)
+            .Include(x => x.Vehicle)
+            .Include(x => x.VehicleOdometerHistory)
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

@@ -1,6 +1,6 @@
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Repositories;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,14 +11,14 @@ internal sealed class EMIInstallmentRepository(FleetDbContext context)
 {
     public Task<PagedResult<EMIInstallment>> GetPageAsync(PagedRequest request, CancellationToken cancellationToken) =>
         Entities
-            .Include(x => x.TruckLoan)
+            .Include(x => x.VehicleLoan)
             .AsNoTracking()
             .OrderBy(x => x.DueDate)
             .ToPageAsync(request, cancellationToken);
 
     public Task<EMIInstallment?> GetDetailsAsync(Guid id, CancellationToken cancellationToken) =>
         Entities
-            .Include(x => x.TruckLoan)
+            .Include(x => x.VehicleLoan)
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

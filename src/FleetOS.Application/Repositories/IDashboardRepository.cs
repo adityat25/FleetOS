@@ -4,7 +4,7 @@ namespace FleetOS.Application.Repositories;
 
 public interface IDashboardRepository
 {
-    Task<List<DashboardTruckStatusDto>> ListTruckStatusAsync(CancellationToken cancellationToken);
+    Task<List<DashboardVehicleStatusDto>> ListVehicleStatusAsync(CancellationToken cancellationToken);
 
     Task<List<DashboardDriverStatusDto>> ListDriverStatusAsync(CancellationToken cancellationToken);
 

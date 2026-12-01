@@ -8,7 +8,7 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Trips;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Infrastructure.Services.Trips;
@@ -17,7 +17,7 @@ public sealed class FuelEntryService
     : IFuelEntryService
 {
     private readonly IRepository<Trip> _trips;
-    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Vehicle> _vehicles;
     private readonly IRepository<Driver> _drivers;
     private readonly IFuelEntryRepository _fuelEntryRepository;
     private readonly IUnitOfWork _unitOfWork;
@@ -25,14 +25,14 @@ public sealed class FuelEntryService
 
     public FuelEntryService(
         IRepository<Trip> trips,
-        IRepository<Truck> trucks,
+        IRepository<Vehicle> vehicles,
         IRepository<Driver> drivers,
         IFuelEntryRepository fuelEntryRepository,
         IUnitOfWork unitOfWork,
         IMapper mapper)
     {
         _trips = trips;
-        _trucks = trucks;
+        _vehicles = vehicles;
         _drivers = drivers;
         _fuelEntryRepository = fuelEntryRepository;
         _unitOfWork = unitOfWork;
@@ -55,16 +55,19 @@ public sealed class FuelEntryService
                         EntityNames.Trip));
         }
 
-        var truck =
-            await _trucks.GetByIdAsync(request.TruckId, cancellationToken);
+        var vehicle =
+            await _vehicles.GetByIdAsync(request.VehicleId, cancellationToken);
 
-        if (truck is null)
+        if (vehicle is null)
         {
             return Result<FuelEntryDto>
                 .Failure(
                     MessageHelper.NotFound(
-                        EntityNames.Truck));
+                        EntityNames.Vehicle));
         }
+
+        if (!vehicle.UsesFuel || trip.VehicleId != vehicle.Id)
+            return Result<FuelEntryDto>.Failure("Fuel entries must belong to the trip's powered vehicle with a recorded fuel type.");
 
         var driver =
             await _drivers.GetByIdAsync(request.DriverId, cancellationToken);
@@ -88,9 +91,9 @@ public sealed class FuelEntryService
         var fuelEntry =
             new FuelEntry(
                 request.TripId,
-                request.TruckId,
+                request.VehicleId,
                 request.DriverId,
-                request.TruckOdometerHistoryId,
+                request.VehicleOdometerHistoryId,
                 request.FuelDate,
                 request.FuelStationName,
                 request.FuelStationLocation,
@@ -204,7 +207,7 @@ public sealed class FuelEntryService
         }
 
         fuelEntry.Update(
-            request.TruckOdometerHistoryId,
+            request.VehicleOdometerHistoryId,
             request.FuelDate,
             request.FuelStationName,
             request.FuelStationLocation,

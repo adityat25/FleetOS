@@ -25,14 +25,22 @@ export class Api {
     return this.http.get<T>('/api/' + endpoint, { params });
   }
 
-  result<T>(endpoint: string, params: Record<string, string | number> = {}): Observable<T> {
+  result<T>(
+    endpoint: string,
+    params: Record<string, string | number | boolean> = {},
+  ): Observable<T> {
     return this.http
       .get<Result<T>>('/api/' + endpoint, { params })
       .pipe(map((response) => response.data));
   }
 
-  page<T>(endpoint: string, pageNumber: number, pageSize: number): Observable<Page<T>> {
-    return this.result<Page<T>>(endpoint, { pageNumber, pageSize });
+  page<T>(
+    endpoint: string,
+    pageNumber: number,
+    pageSize: number,
+    params: Record<string, string | number | boolean> = {},
+  ): Observable<Page<T>> {
+    return this.result<Page<T>>(endpoint, { ...params, pageNumber, pageSize });
   }
 
   send<T>(method: 'POST' | 'PUT' | 'DELETE', endpoint: string, body?: unknown): Observable<T> {

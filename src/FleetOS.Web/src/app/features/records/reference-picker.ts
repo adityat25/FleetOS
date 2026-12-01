@@ -16,14 +16,10 @@ import { load } from '../../core/load-state';
 import { resourceLinks } from '../../core/navigation';
 import { DataRow, valueLabel } from '../../shared/records';
 import { Loading, State } from '../../shared/ui';
-import { Reference } from './catalog-types';
+import { Reference, ReferenceItem } from './catalog-types';
 
-interface LookupItem {
-  id: string;
-  label: string;
-}
 interface LookupPage {
-  items: readonly LookupItem[];
+  items: readonly ReferenceItem[];
   hasNext: boolean;
 }
 
@@ -43,9 +39,10 @@ export class ReferencePicker {
   readonly selectedLabel = input('');
   readonly invalid = input(false);
   readonly disabled = input(false);
+  readonly excludedIds = input<readonly string[]>([]);
   readonly describedBy = input<string | null>(null);
-  readonly valueChange = output<string | null>();
-  protected readonly selection = signal<LookupItem | null>(null);
+  readonly optionChange = output<ReferenceItem | null>();
+  protected readonly selection = signal<ReferenceItem | null>(null);
   protected readonly open = signal(false);
   protected readonly page = signal(1);
   protected readonly search = signal('');
@@ -60,11 +57,14 @@ export class ReferencePicker {
       ? this.selection()?.label || this.selectedLabel() || this.value()
       : 'Choose ' + this.label().toLowerCase(),
   );
+  protected readonly serverSearch = computed(
+    () => !!this.billingLookup() || this.reference().resource === 'vehicles',
+  );
   private readonly query = computed(() =>
     this.open()
       ? {
           page: this.page(),
-          search: this.billingLookup() ? this.search().trim() : '',
+          search: this.serverSearch() ? this.search().trim() : '',
           reload: this.reload(),
         }
       : null,
@@ -84,20 +84,22 @@ export class ReferencePicker {
     const state = this.state();
     if (state?.state !== 'ready') return [];
     const term = this.search().trim().toLowerCase();
-    return this.billingLookup()
-      ? state.data.items
-      : state.data.items.filter((item) => item.label.toLowerCase().includes(term));
+    return state.data.items.filter(
+      (item) =>
+        !this.excludedIds().includes(item.id) &&
+        (this.serverSearch() || item.label.toLowerCase().includes(term)),
+    );
   });
 
-  protected select(item: LookupItem | null): void {
+  protected select(item: ReferenceItem | null): void {
     this.selection.set(item);
-    this.valueChange.emit(item?.id ?? null);
+    this.optionChange.emit(item);
     this.open.set(false);
   }
 
   protected setSearch(value: string): void {
     this.search.set(value);
-    if (this.billingLookup()) this.page.set(1);
+    if (this.serverSearch()) this.page.set(1);
   }
 
   protected retry(): void {
@@ -110,7 +112,8 @@ export class ReferencePicker {
       return this.api.get<LookupPage>('billing-lookups/' + billing, { pageNumber: page, search });
     const reference = this.reference();
     const resource = resourceLinks.find((item) => item.key === reference.resource);
-    return this.api.page<DataRow>(resource?.endpoint ?? reference.resource, page, 10).pipe(
+    const params = { ...reference.params, ...(this.serverSearch() ? { search } : {}) };
+    return this.api.page<DataRow>(resource?.endpoint ?? reference.resource, page, 10, params).pipe(
       map((response) => ({
         items: response.items.map((row) => ({
           id: row.id,

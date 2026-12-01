@@ -3,7 +3,7 @@ using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Entities.Customers;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Shared;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Domain.Entities.Trips;
@@ -14,7 +14,7 @@ public sealed class Trip : BaseEntity<Guid>
 
     public Guid CustomerId { get; private set; }
 
-    public Guid TruckId { get; private set; }
+    public Guid VehicleId { get; private set; }
 
     public Guid DriverId { get; private set; }
 
@@ -46,9 +46,9 @@ public sealed class Trip : BaseEntity<Guid>
 
     public string? MaterialName { get; private set; }
 
-    public decimal LoadWeight { get; private set; }
+    public decimal? LoadWeight { get; private set; }
 
-    public WeightUnitEnum WeightUnit { get; private set; }
+    public WeightUnitEnum? WeightUnit { get; private set; }
 
     public decimal PlannedDistanceKm { get; private set; }
 
@@ -56,7 +56,7 @@ public sealed class Trip : BaseEntity<Guid>
 
     public decimal ExpectedFuelLiters { get; private set; }
 
-    public decimal ActualFuelLiters { get; private set; }
+    public decimal? ActualFuelLiters { get; private set; }
 
     public decimal ExpectedTravelHours { get; private set; }
 
@@ -76,17 +76,30 @@ public sealed class Trip : BaseEntity<Guid>
 
     public Customer Customer { get; private set; } = null!;
     public Driver Driver { get; private set; } = null!;
-    public Truck Truck { get; private set; } = null!;
+    public Vehicle Vehicle { get; private set; } = null!;
+
+    private readonly List<TripVehicleAttachment> _vehicleAttachments = [];
+
+    public IReadOnlyCollection<TripVehicleAttachment> VehicleAttachments => _vehicleAttachments;
+
+    public void SetVehicleAttachments(IReadOnlyCollection<Vehicle> vehicles)
+    {
+        var ids = vehicles.Select(vehicle => vehicle.Id).ToHashSet();
+        _vehicleAttachments.RemoveAll(attachment => !ids.Contains(attachment.VehicleId));
+        var retained = _vehicleAttachments.Select(attachment => attachment.VehicleId).ToHashSet();
+        foreach (var vehicle in vehicles.Where(vehicle => retained.Add(vehicle.Id)))
+            _vehicleAttachments.Add(new TripVehicleAttachment(Id, vehicle));
+    }
     public Route? Route { get; private set; }
 
-    public TruckOdometerHistory?
+    public VehicleOdometerHistory?
         StartOdometerHistory
     {
         get;
         private set;
     }
 
-    public TruckOdometerHistory?
+    public VehicleOdometerHistory?
         EndOdometerHistory
     {
         get;
@@ -114,8 +127,8 @@ public sealed class Trip : BaseEntity<Guid>
         private set;
     } = [];
 
-    public ICollection<TruckBreakdown>
-        TruckBreakdowns
+    public ICollection<VehicleBreakdown>
+        VehicleBreakdowns
     {
         get;
         private set;
@@ -148,17 +161,18 @@ public sealed class Trip : BaseEntity<Guid>
     public Trip(
         string tripNumber,
         Guid customerId,
-        Guid truckId,
+        Guid vehicleId,
         Guid driverId,
         Guid? routeId,
         string sourceLocation,
         string destinationLocation,
         DateTime bookingDate,
         decimal freightAmount,
-        decimal loadWeight,
-        WeightUnitEnum weightUnit,
+        decimal? loadWeight,
+        WeightUnitEnum? weightUnit,
         TripTypeEnum tripType,
-        string? createdBy = "System")
+        string? createdBy = "System",
+        string? remarks = null)
     {
         if (string.IsNullOrWhiteSpace(
                 tripNumber))
@@ -169,9 +183,9 @@ public sealed class Trip : BaseEntity<Guid>
             throw new ArgumentException(
                 "Customer is required.");
 
-        if (truckId == Guid.Empty)
+        if (vehicleId == Guid.Empty)
             throw new ArgumentException(
-                "Truck is required.");
+                "Vehicle is required.");
 
         if (driverId == Guid.Empty)
             throw new ArgumentException(
@@ -201,7 +215,7 @@ public sealed class Trip : BaseEntity<Guid>
 
         CustomerId = customerId;
 
-        TruckId = truckId;
+        VehicleId = vehicleId;
 
         DriverId = driverId;
 
@@ -229,6 +243,8 @@ public sealed class Trip : BaseEntity<Guid>
         TripType =
             tripType;
 
+        Remarks = remarks;
+
         TripStatus =
             TripStatusEnum.Planned;
 
@@ -237,21 +253,21 @@ public sealed class Trip : BaseEntity<Guid>
 
     public void Update(
         Guid customerId,
-        Guid truckId,
+        Guid vehicleId,
         Guid driverId,
         Guid? routeId,
         string sourceLocation,
         string destinationLocation,
         decimal freightAmount,
-        decimal loadWeight,
-        WeightUnitEnum weightUnit,
+        decimal? loadWeight,
+        WeightUnitEnum? weightUnit,
         TripTypeEnum tripType,
         string? remarks,
         string? updatedBy = "System")
     {
         CustomerId = customerId;
 
-        TruckId = truckId;
+        VehicleId = vehicleId;
 
         DriverId = driverId;
 
@@ -305,7 +321,7 @@ public sealed class Trip : BaseEntity<Guid>
         Guid? endOdometerHistoryId,
         DateTime actualEndDate,
         decimal actualDistanceKm,
-        decimal actualFuelLiters,
+        decimal? actualFuelLiters,
         decimal actualTravelHours,
         decimal actualTollAmount,
         string? updatedBy = "System")

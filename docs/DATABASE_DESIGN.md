@@ -4,11 +4,17 @@ FleetOS uses SQL Server for fleet records, staff identity, and the Hangfire job 
 
 | SQL area | Owner | Data |
 | --- | --- | --- |
-| Fleet tables in the default schema | `FleetDbContext` | Trucks, drivers, routes, trips, customers, maintenance, billing, and analytics |
+| Fleet tables in the default schema | `FleetDbContext` | Vehicles, drivers, routes, trips, customers, maintenance, billing, and analytics |
 | `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, claims, and Identity storage |
 | `HangFire` schema | Hangfire SQL Server storage | Queued jobs, execution history, schedules, and worker state |
 
 The diagrams use physical table and column names and show selected fields. `PK` marks the primary key, `FK` marks a foreign key, and `UK` marks a unique key. `guid` represents SQL Server's `uniqueidentifier` type. A circle marks zero, a bar marks one, and a crow's foot marks many. A solid line means the foreign key contributes to the child table's primary key. [Mermaid ER notation](https://mermaid.js.org/syntax/entityRelationshipDiagram.html)
+
+## Vehicle register migration
+
+The domain and API use vehicles. SQL Server keeps the original `Trucks` table and truck-named foreign keys so existing IDs, links, audit history, and indexes stay in place. The migration adds `VehicleType` and optional seat capacity. Existing trailer and container categories set the corresponding vehicle types. Other existing categories retain the Truck type. Registration, chassis, and engine identifiers remain unique when supplied.
+
+Back up the database before rollout. Apply `GeneralizeFleetVehicles` before starting the updated API and background worker. Deploy both against the upgraded schema before entering mixed-fleet records. The down migration refuses a schema rollback when the database contains attachments, new vehicle types, or fields the previous schema cannot represent. Use the pre-upgrade backup for that rollback.
 
 ## Trips and their lifecycle
 
@@ -21,6 +27,8 @@ erDiagram
     Routes |o..o{ Trips : RouteId
     Trips ||..o{ TripStatusHistories : TripId
     Trips ||..o{ TripExpenses : TripId
+    Trips ||--o{ TripVehicleAttachments : TripId
+    Trucks ||--o{ TripVehicleAttachments : VehicleId
 
     Customers {
         guid Id PK
@@ -30,6 +38,7 @@ erDiagram
     Trucks {
         guid Id PK
         string TruckNumber UK
+        string VehicleType
     }
     Drivers {
         guid Id PK
@@ -61,9 +70,15 @@ erDiagram
         string ExpenseType
         decimal Amount
     }
+    TripVehicleAttachments {
+        guid TripId PK, FK
+        guid VehicleId PK, FK
+        string VehicleNumber
+        string VehicleType
+    }
 ```
 
-Each trip belongs to one customer, one truck, and one driver. The route is optional because the trip stores its own source and destination. Creating, starting, completing, or cancelling a trip adds a status history record. Expenses link directly to the trip and are used in profitability reporting.
+Each trip belongs to one customer, a primary vehicle, and one driver. Attachment rows hold trailer and container IDs and a snapshot of their identifiers. The route is optional because the trip stores its own source and destination. Creating, starting, completing, or cancelling a trip adds a status history record. Expenses link directly to the trip and are used in profitability reporting.
 
 ## Fuel entries and odometer readings
 
@@ -226,7 +241,7 @@ A completed trip can generate an invoice. The unique `Invoices.TripId` key allow
 
 Each allocation joins one payment and one invoice. The database permits one row per `(PaymentId, InvoiceId)` pair. The allocation service checks that both records belong to the same customer and that the amount fits the available payment balance and the invoice's outstanding amount.
 
-## Truck loans and installments
+## Vehicle loans and installments
 
 ```mermaid
 erDiagram
@@ -254,7 +269,7 @@ erDiagram
     }
 ```
 
-A truck can have several loan records. Each EMI installment belongs to a loan, so the truck is reached through `TruckLoans.TruckId`. The pair `(TruckLoanId, InstallmentNumber)` is unique.
+A vehicle can have several loan records. Each EMI installment belongs to a loan, so the vehicle is reached through `TruckLoans.TruckId`. The pair `(TruckLoanId, InstallmentNumber)` is unique.
 
 ## Scheduled analytics and forecasts
 

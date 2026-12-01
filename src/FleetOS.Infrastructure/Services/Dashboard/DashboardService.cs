@@ -4,7 +4,7 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Trips;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Infrastructure.Services.Dashboard;
@@ -12,18 +12,18 @@ namespace FleetOS.Infrastructure.Services.Dashboard;
 public sealed class DashboardService
     : IDashboardService
 {
-    private readonly IRepository<Truck> _trucks;
+    private readonly IRepository<Vehicle> _vehicles;
     private readonly IRepository<Driver> _drivers;
     private readonly IRepository<Trip> _trips;
     private readonly IDashboardRepository _dashboardRepository;
 
     public DashboardService(
-        IRepository<Truck> trucks,
+        IRepository<Vehicle> vehicles,
         IRepository<Driver> drivers,
         IRepository<Trip> trips,
         IDashboardRepository dashboardRepository)
     {
-        _trucks = trucks;
+        _vehicles = vehicles;
         _drivers = drivers;
         _trips = trips;
         _dashboardRepository = dashboardRepository;
@@ -39,31 +39,34 @@ public sealed class DashboardService
                 Fleet =
                     new DashboardFleetSummaryDto
                     {
-                        TotalTrucks =
-                            await _trucks.CountAsync(
+                        TotalVehicles =
+                            await _vehicles.CountAsync(
                                     x => !x.IsDeleted,
                                     cancellationToken),
 
-                        AvailableTrucks =
-                            await _trucks.CountAsync(
+                        AvailableVehicles =
+                            await _vehicles.CountAsync(
                                     x =>
-                                        x.TruckStatus ==
-                                        TruckStatusEnum.Available,
+                                        x.VehicleStatus ==
+                                        VehicleStatusEnum.Available,
                                     cancellationToken),
 
-                        TrucksOnTrip =
-                            await _trucks.CountAsync(
+                        VehiclesOnTrip =
+                            await _vehicles.CountAsync(
                                     x =>
-                                        x.TruckStatus ==
-                                        TruckStatusEnum.OnTrip,
+                                        x.VehicleStatus ==
+                                        VehicleStatusEnum.OnTrip,
                                     cancellationToken),
 
-                        BreakdownTrucks =
-                            await _trucks.CountAsync(
+                        BreakdownVehicles =
+                            await _vehicles.CountAsync(
                                     x =>
-                                        x.TruckStatus ==
-                                        TruckStatusEnum.Breakdown,
-                                    cancellationToken)
+                                        x.VehicleStatus ==
+                                        VehicleStatusEnum.Breakdown,
+                                    cancellationToken),
+
+                        MaintenanceVehicles =
+                            await _vehicles.CountAsync(x => x.VehicleStatus == VehicleStatusEnum.UnderMaintenance, cancellationToken)
                     },
 
                 Drivers =
@@ -111,16 +114,16 @@ public sealed class DashboardService
     public async Task<
     Result<
         IReadOnlyCollection<
-            DashboardTruckStatusDto>>>
-    GetTruckStatusAsync(
+            DashboardVehicleStatusDto>>>
+    GetVehicleStatusAsync(
         CancellationToken cancellationToken)
     {
         var data =
-            await _dashboardRepository.ListTruckStatusAsync(cancellationToken);
+            await _dashboardRepository.ListVehicleStatusAsync(cancellationToken);
 
         return Result<
             IReadOnlyCollection<
-                DashboardTruckStatusDto>>
+                DashboardVehicleStatusDto>>
             .Ok(data);
     }
 

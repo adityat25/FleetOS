@@ -47,7 +47,7 @@ public sealed class DriverScoreService
 
             var breakdownCount =
                 trips.Sum(x =>
-                    x.TruckBreakdowns.Count);
+                    x.VehicleBreakdowns.Count);
 
             decimal fuelEfficiency = 0;
 
@@ -63,7 +63,7 @@ public sealed class DriverScoreService
                     mileageTrips
                         .Average(x =>
                             x.ActualDistanceKm /
-                            x.ActualFuelLiters);
+                            x.ActualFuelLiters.GetValueOrDefault());
             }
 
             var score =

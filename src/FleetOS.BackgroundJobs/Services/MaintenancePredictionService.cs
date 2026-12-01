@@ -7,7 +7,7 @@ namespace FleetOS.BackgroundJobs.Services;
 public sealed class MaintenancePredictionService
     : IMaintenancePredictionService
 {
-    private readonly ITruckRepository _truckRepository;
+    private readonly IVehicleRepository _vehicleRepository;
     private readonly IRepository<MaintenancePrediction> _maintenancePredictions;
     private readonly IUnitOfWork _unitOfWork;
 
@@ -15,23 +15,23 @@ public sealed class MaintenancePredictionService
     private const int AvgDailyKm = 250;
 
     public MaintenancePredictionService(
-        ITruckRepository truckRepository,
+        IVehicleRepository vehicleRepository,
         IRepository<MaintenancePrediction> maintenancePredictions,
         IUnitOfWork unitOfWork)
     {
-        _truckRepository = truckRepository;
+        _vehicleRepository = vehicleRepository;
         _maintenancePredictions = maintenancePredictions;
         _unitOfWork = unitOfWork;
     }
 
     public async Task GeneratePredictionsAsync()
     {
-        var trucks = await _truckRepository.ListWithMaintenanceHistoryAsync();
+        var vehicles = await _vehicleRepository.ListWithMaintenanceHistoryAsync();
 
-        foreach (var truck in trucks)
+        foreach (var vehicle in vehicles)
         {
             var latestOdometer =
-                truck.OdometerHistories
+                vehicle.OdometerHistories
                     .OrderByDescending(x => x.ReadingDate)
                     .FirstOrDefault();
 
@@ -44,7 +44,7 @@ public sealed class MaintenancePredictionService
                 latestOdometer.OdometerReading;
 
             var latestService =
-                truck.ServiceHistories
+                vehicle.ServiceHistories
                     .OrderByDescending(x => x.ServiceDate)
                     .FirstOrDefault();
 
@@ -64,7 +64,7 @@ public sealed class MaintenancePredictionService
             {
                 var serviceKm =
     latestService
-        .TruckOdometerHistory?
+        .VehicleOdometerHistory?
         .OdometerReading
     ?? 0;
 
@@ -95,7 +95,7 @@ public sealed class MaintenancePredictionService
             }
 
             var recentBreakdowns =
-                truck.TruckBreakdowns
+                vehicle.VehicleBreakdowns
                     .Count(x =>
                         x.CreatedAt >=
                         DateTime.UtcNow.AddMonths(-6));
@@ -124,13 +124,13 @@ public sealed class MaintenancePredictionService
 
             var existingPrediction =
                 await _maintenancePredictions.FindAsync(x =>
-                        x.TruckId == truck.Id);
+                        x.VehicleId == vehicle.Id);
 
             if (existingPrediction is null)
             {
                 var prediction =
                     new MaintenancePrediction(
-                        truck.Id,
+                        vehicle.Id,
                         predictedServiceDate,
                         riskScore,
                         predictionReason,

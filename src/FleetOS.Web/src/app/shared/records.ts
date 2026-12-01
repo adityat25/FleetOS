@@ -1,6 +1,6 @@
 import { readableLabel } from './ui';
 
-export type FieldValue = string | number | boolean | null;
+export type FieldValue = string | number | boolean | readonly string[] | null;
 export interface DataRow {
   readonly id: string;
   readonly [key: string]: unknown;

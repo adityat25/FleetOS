@@ -1,11 +1,11 @@
 ﻿using FleetOS.Domain.Common;
-using FleetOS.Domain.Entities.Trucks;
+using FleetOS.Domain.Entities.Vehicles;
 
 namespace FleetOS.Domain.Entities.Analytics;
 
 public class ExpenseForecast : BaseEntity<Guid>
 {
-    public Guid TruckId { get; private set; }
+    public Guid VehicleId { get; private set; }
 
     public int ForecastYear { get; private set; }
 
@@ -17,12 +17,12 @@ public class ExpenseForecast : BaseEntity<Guid>
 
     public DateTime GeneratedAt { get; private set; }
 
-    public Truck Truck { get; private set; } = null!;
+    public Vehicle Vehicle { get; private set; } = null!;
     private ExpenseForecast()
     {
     }
     public ExpenseForecast(
-        Guid truckId,
+        Guid vehicleId,
         int forecastYear,
         int forecastMonth,
         decimal predictedExpense,
@@ -31,8 +31,8 @@ public class ExpenseForecast : BaseEntity<Guid>
     {
         Id = Guid.NewGuid();
 
-        TruckId =
-            truckId;
+        VehicleId =
+            vehicleId;
 
         ForecastYear =
             forecastYear;

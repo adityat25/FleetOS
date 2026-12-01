@@ -32,7 +32,7 @@ public sealed class DriverScoreDto
         set;
     }
 
-    public decimal FuelEfficiency
+    public decimal? FuelEfficiency
     {
         get;
         set;

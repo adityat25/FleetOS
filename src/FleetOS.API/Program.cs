@@ -51,6 +51,8 @@ public class Program
         var app =
             builder.Build();
 
+        _ = app.Services.GetRequiredService<StaffSessionSettings>();
+
         if (bootstrapAdmin)
             return await BootstrapAdministratorAsync(app);
 

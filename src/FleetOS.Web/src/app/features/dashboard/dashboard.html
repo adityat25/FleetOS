@@ -51,26 +51,26 @@
         <header class="card-header">
           <div>
             <h2>Fleet status</h2>
-            <p>Trucks by current status</p>
+            <p>Vehicles by current status</p>
           </div>
-          <a class="button button-secondary" routerLink="/fleet/trucks">View fleet</a>
+          <a class="button button-secondary" routerLink="/fleet/vehicles">View fleet</a>
         </header>
         <div class="card-padding chart-content">
-          @let truckData = trucks?.();
-          @if (!truckData || truckData.state === 'loading') {
+          @let vehicleData = vehicles?.();
+          @if (!vehicleData || vehicleData.state === 'loading') {
             <app-loading label="Loading fleet status" />
-          } @else if (truckData.state === 'error') {
+          } @else if (vehicleData.state === 'error') {
             <app-state
               kind="error"
               title="Fleet status unavailable"
-              [message]="truckData.error"
+              [message]="vehicleData.error"
               [retryable]="true"
               (retry)="reload()"
             />
           } @else {
             <app-distribution
-              [entries]="truckData.data"
-              emptyMessage="Add a truck to see the fleet breakdown."
+              [entries]="vehicleData.data"
+              emptyMessage="Add a vehicle to see the fleet breakdown."
             />
           }
         </div>

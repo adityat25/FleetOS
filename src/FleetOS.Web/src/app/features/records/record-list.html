@@ -29,18 +29,38 @@
 <section class="card" [attr.aria-label]="resource.title">
   <div class="table-tools">
     <div class="control-with-icon">
-      <label for="record-search" class="sr-only">Search this page</label>
+      <label for="record-search" class="sr-only">{{
+        vehicleRegister ? 'Search vehicles' : 'Search this page'
+      }}</label>
       <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
       <input
         #searchBox
         id="record-search"
         type="search"
         class="control"
-        placeholder="Search this page…"
+        [placeholder]="vehicleRegister ? 'Search vehicles…' : 'Search this page…'"
+        maxlength="100"
         [value]="search()"
-        (input)="search.set(searchBox.value)"
+        (input)="setSearch(searchBox.value)"
       />
     </div>
+    @if (vehicleRegister) {
+      <div class="field">
+        <label for="vehicle-type-filter" class="sr-only">Filter by vehicle type</label>
+        <select
+          #typeBox
+          id="vehicle-type-filter"
+          class="control"
+          [value]="vehicleType()"
+          (change)="setVehicleType(typeBox.value)"
+        >
+          <option value="">All vehicle types</option>
+          @for (type of vehicleTypes; track type.value) {
+            <option [value]="type.value">{{ type.label }}</option>
+          }
+        </select>
+      </div>
+    }
     @if (filterColumn; as filterColumn) {
       <div class="field">
         <label for="record-filter" class="sr-only">Filter by {{ filterColumn.label }}</label>
@@ -71,13 +91,15 @@
       [retryable]="true"
       (retry)="retry()"
     />
+  } @else if (vehicleRegister && !data.data.items.length && (search() || vehicleType())) {
+    <app-state title="No matching vehicles" message="Try a different search or vehicle type." />
   } @else {
     <app-table
       [label]="resource.title"
       [rows]="data.data.items"
       [columns]="columns()"
       [detailsBase]="base"
-      [search]="search()"
+      [search]="vehicleRegister ? '' : search()"
       [filter]="filter()"
     />
     <app-pagination [page]="data.data" (pageChange)="go($event)" (sizeChange)="resize($event)" />

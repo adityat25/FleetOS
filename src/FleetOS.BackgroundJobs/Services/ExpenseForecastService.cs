@@ -7,16 +7,16 @@ namespace FleetOS.BackgroundJobs.Services;
 public sealed class ExpenseForecastService
     : IExpenseForecastService
 {
-    private readonly ITruckRepository _truckRepository;
+    private readonly IVehicleRepository _vehicleRepository;
     private readonly IRepository<ExpenseForecast> _expenseForecasts;
     private readonly IUnitOfWork _unitOfWork;
 
     public ExpenseForecastService(
-        ITruckRepository truckRepository,
+        IVehicleRepository vehicleRepository,
         IRepository<ExpenseForecast> expenseForecasts,
         IUnitOfWork unitOfWork)
     {
-        _truckRepository = truckRepository;
+        _vehicleRepository = vehicleRepository;
         _expenseForecasts = expenseForecasts;
         _unitOfWork = unitOfWork;
     }
@@ -26,10 +26,10 @@ public sealed class ExpenseForecastService
         var forecastDate =
             DateTime.UtcNow;
 
-        var trucks =
-            await _truckRepository.ListWithExpensesAsync();
+        var vehicles =
+            await _vehicleRepository.ListWithExpensesAsync();
 
-        foreach (var truck in trucks)
+        foreach (var vehicle in vehicles)
         {
             var monthlyExpenses =
                 new List<decimal>();
@@ -40,21 +40,21 @@ public sealed class ExpenseForecastService
                     forecastDate.AddMonths(-i);
 
                 var fuelExpense =
-                    truck.FuelEntries
+                    vehicle.FuelEntries
                         .Where(x =>
                             x.FuelDate.Year == month.Year &&
                             x.FuelDate.Month == month.Month)
                         .Sum(x => x.TotalAmount);
 
                 var serviceExpense =
-                    truck.ServiceHistories
+                    vehicle.ServiceHistories
                         .Where(x =>
                             x.ServiceDate.Year == month.Year &&
                             x.ServiceDate.Month == month.Month)
                         .Sum(x => x.ServiceCost);
 
                 var emiExpense =
-                    truck.TruckLoans
+                    vehicle.VehicleLoans
                         .SelectMany(x =>
                             x.EMIInstallments)
                         .Where(x =>
@@ -85,7 +85,7 @@ public sealed class ExpenseForecastService
 
             var existingForecast =
                 await _expenseForecasts.FindAsync(x =>
-                        x.TruckId == truck.Id &&
+                        x.VehicleId == vehicle.Id &&
                         x.ForecastYear == nextMonth.Year &&
                         x.ForecastMonth == nextMonth.Month);
 
@@ -93,7 +93,7 @@ public sealed class ExpenseForecastService
             {
                 var forecast =
                     new ExpenseForecast(
-                        truck.Id,
+                        vehicle.Id,
                         nextMonth.Year,
                         nextMonth.Month,
                         predictedExpense,

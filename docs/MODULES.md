@@ -2,6 +2,17 @@
 
 FleetOS is a .NET 10 backend with an ASP.NET Core API, a Hangfire worker, and SQL Server persistence through EF Core. [Database design](DATABASE_DESIGN.md)
 
+## SDK setup
+
+The solution requires .NET SDK 10.0.404 or a later stable 10.0 SDK. Check the SDK selected from the repository root with `dotnet --version`. [Microsoft .NET 10 SDK downloads](https://dotnet.microsoft.com/download/dotnet/10.0)
+
+If you installed the SDK in the Windows user directory, select it for your PowerShell session before running the commands in this guide.
+
+```powershell
+$env:Path = "$env:LOCALAPPDATA\Microsoft\dotnet;$env:Path"
+dotnet --version
+```
+
 ## Implemented modules
 
 | Module | Current functionality |
@@ -58,7 +69,7 @@ FleetOS uses ASP.NET Core Identity with secure, HTTP-only cookies for same-origi
 
 ### First administrator
 
-Use the .NET 10 SDK. Set `ConnectionStrings:DefaultConnection` and provide `Auth:BootstrapAdmin:Email` and `Auth:BootstrapAdmin:Password` through user secrets for local development or your deployment's secret configuration. The password must be 12–128 characters and meet Identity's password rules.
+Set `ConnectionStrings:DefaultConnection` and provide `Auth:BootstrapAdmin:Email` and `Auth:BootstrapAdmin:Password` through user secrets for local development or your deployment's secret configuration. The password must be 12–128 characters and meet Identity's password rules.
 
 ```powershell
 dotnet dev-certs https --trust

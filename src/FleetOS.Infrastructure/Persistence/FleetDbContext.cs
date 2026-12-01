@@ -8,7 +8,6 @@ using FleetOS.Domain.Entities.Shared;
 using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Infrastructure.Persistence.Extensions;
-using FleetOS.Infrastructure.Persistence.Vehicles;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 
@@ -67,7 +66,6 @@ public class FleetDbContext : DbContext, IUnitOfWork
     {
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(FleetDbContext).Assembly);
-        LegacyVehicleSchema.Configure(modelBuilder);
         modelBuilder.ApplyEnumConversions();
         ApplySoftDeleteQueryFilters(modelBuilder);
         base.OnModelCreating(modelBuilder);

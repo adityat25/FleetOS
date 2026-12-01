@@ -103,7 +103,7 @@ const vehicleFields: readonly Field[] = [
     when: (values, row) => !isTowable(values['vehicleType']) || !!row?.['fuelType'],
   },
   {
-    ...select('vehicleCategory', categories, 'Truck category'),
+    ...select('vehicleCategory', categories, 'Vehicle category'),
     required: false,
     when: (values) => values['vehicleType'] === 1,
   },

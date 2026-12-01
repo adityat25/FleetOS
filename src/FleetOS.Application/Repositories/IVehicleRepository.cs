@@ -6,7 +6,7 @@ namespace FleetOS.Application.Repositories;
 
 public interface IVehicleRepository : IRepository<Vehicle>
 {
-    Task<PagedResult<Vehicle>> GetPageAsync(VehicleQuery request, bool legacy, CancellationToken cancellationToken);
+    Task<PagedResult<Vehicle>> GetPageAsync(VehicleQuery request, CancellationToken cancellationToken);
     Task<List<Vehicle>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
     Task<bool> HasOpenTripAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> HasDuplicateIdentifiersAsync(VehicleDetails details, Guid? currentId, CancellationToken cancellationToken);

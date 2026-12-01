@@ -18,7 +18,9 @@ public sealed class VehicleConfiguration
     {
         base.Configure(builder);
 
-        builder.Property(x => x.VehicleType).HasDefaultValue(VehicleTypeEnum.Truck).IsConcurrencyToken();
+        builder.Property(x => x.VehicleType)
+            .HasDefaultValue(VehicleTypeEnum.Truck, "DF_Vehicles_VehicleType")
+            .IsConcurrencyToken();
         builder.Property(x => x.VehicleStatus).IsConcurrencyToken();
         builder.Property(x => x.IsDeleted).IsConcurrencyToken();
         builder.HasIndex(x => x.VehicleNumber).IsUnique();

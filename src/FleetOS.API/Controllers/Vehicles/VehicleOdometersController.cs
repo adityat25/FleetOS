@@ -9,11 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace FleetOS.API.Controllers.Vehicles;
 
 [Route("api/vehicleodometers")]
-
-
-[Route("api/truckodometers")]
-
-
 [Authorize(Policy = FleetPermissions.OperationsRead)]
 public sealed class
     VehicleOdometersController

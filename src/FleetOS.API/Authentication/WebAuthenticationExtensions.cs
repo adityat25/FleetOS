@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json.Serialization.Metadata;
 using System.Threading.RateLimiting;
-using FleetOS.API.Common;
 using FleetOS.API.Controllers.Authentication;
 using FleetOS.Application.Authentication;
 using FleetOS.Infrastructure.Authentication;
@@ -220,7 +219,6 @@ internal static class WebAuthenticationExtensions
                             (original is null || original(owner, value));
                     };
                 }
-                LegacyVehicleJson.AddAliases(type);
             });
         }
     }

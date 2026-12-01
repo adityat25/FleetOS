@@ -9,9 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace FleetOS.API.Controllers.Vehicles;
 
 [Route("api/vehiclebreakdowns")]
-
-[Route("api/truckbreakdowns")]
-
 [Authorize(Policy = FleetPermissions.OperationsRead)]
 public sealed class VehicleBreakdownsController(IVehicleBreakdownService service) : BaseController
 {

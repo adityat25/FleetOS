@@ -50,31 +50,38 @@ public sealed class FleetVehicleTests
             Assert.Equal(trailerId, migrated.GetProperty("id").GetGuid());
             Assert.Equal(6, migrated.GetProperty("vehicleType").GetInt32());
             Assert.Equal("TRL-LEGACY", migrated.GetProperty("vehicleNumber").GetString());
-            Assert.Equal("TRL-LEGACY", (await GetDataAsync(client, $"/api/trucks/{trailerId}")).GetProperty("truckNumber").GetString());
-            foreach (var route in new[] { "vehicledocuments", "truckdocuments" })
+            Assert.False(migrated.TryGetProperty("truckNumber", out _));
+            var document = await GetDataAsync(client, $"/api/vehicledocuments/{docId}");
+            Assert.Equal(trailerId, document.GetProperty("vehicleId").GetGuid());
+            Assert.Equal("LEGACY-DOC", document.GetProperty("documentNumber").GetString());
+            Assert.False(document.TryGetProperty("truckId", out _));
+
+            foreach (var route in new[]
             {
-                var document = await GetDataAsync(client, $"/api/{route}/{docId}");
-                Assert.Equal(trailerId, document.GetProperty("vehicleId").GetGuid());
-                Assert.Equal(trailerId, document.GetProperty("truckId").GetGuid());
-                Assert.Equal("LEGACY-DOC", document.GetProperty("documentNumber").GetString());
+                "/api/trucks", "/api/truckdocuments", "/api/truckodometers", "/api/truckbreakdowns",
+                "/api/truckloans", "/api/dashboard/truck-status", "/api/billing-lookups/trucks"
+            })
+            {
+                using var retired = await client.GetAsync(route);
+                Assert.Equal(HttpStatusCode.NotFound, retired.StatusCode);
             }
 
             var vanId = await CreateVehicleAsync(client, "VAN-NEW", 2, 5);
             var carId = await CreateVehicleAsync(client, "CAR-NEW", 4, 2);
             var containerId = await CreateVehicleAsync(client, "CON-NEW", 7, null);
-            var legacyTruckId = (await PostDataAsync(client, "/api/trucks", new
+            var commercialVehicleId = (await PostDataAsync(client, "/api/vehicles", new
             {
-                truckNumber = "TRK-LEGACY-WRITE", truckCategory = 3, ownershipType = 1,
-                registrationNumber = "TRK-REG", chassisNumber = "TRK-CHASSIS", engineNumber = "TRK-ENGINE",
-                manufacturer = "Fleet Maker", model = "Truck", manufacturingYear = 2024, fuelType = 1, capacityTon = 10
+                vehicleNumber = "COMMERCIAL-NEW", vehicleType = 1, vehicleCategory = 3, ownershipType = 1,
+                registrationNumber = "COMMERCIAL-REG", chassisNumber = "COMMERCIAL-CHASSIS", engineNumber = "COMMERCIAL-ENGINE",
+                manufacturer = "Fleet Maker", model = "Fleet Model", manufacturingYear = 2024, fuelType = 1, capacityTon = 10
             })).GetGuid();
-            Assert.Equal(1, (await GetDataAsync(client, $"/api/vehicles/{legacyTruckId}")).GetProperty("vehicleType").GetInt32());
+            Assert.Equal(1, (await GetDataAsync(client, $"/api/vehicles/{commercialVehicleId}")).GetProperty("vehicleType").GetInt32());
             var cars = await GetDataAsync(client, "/api/vehicles?vehicleType=Car&search=CAR");
             Assert.Equal(carId, Assert.Single(cars.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
             var attachments = await GetDataAsync(client, "/api/vehicles?towable=true");
             Assert.Equal(2, attachments.GetProperty("totalRecords").GetInt32());
-            var legacy = await GetDataAsync(client, "/api/trucks");
-            Assert.Equal(3, legacy.GetProperty("totalRecords").GetInt32());
+            var fleet = await GetDataAsync(client, "/api/vehicles");
+            Assert.Equal(5, fleet.GetProperty("totalRecords").GetInt32());
             var genericLookup = await ReadJsonAsync(await client.GetAsync("/api/billing-lookups/vehicles?search=VAN"));
             Assert.Equal(vanId, Assert.Single(genericLookup.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
 
@@ -99,12 +106,12 @@ public sealed class FleetVehicleTests
             });
             var tripId = trip.GetProperty("id").GetGuid();
             Assert.Equal(vanId, trip.GetProperty("vehicleId").GetGuid());
-            Assert.Equal(vanId, trip.GetProperty("truckId").GetGuid());
+            Assert.False(trip.TryGetProperty("truckId", out _));
 
-            // Legacy shared requests may send truckId and omit the new attachment field.
+            // Omitting the attachment field preserves the existing selection.
             using var edit = await SendAsync(client, HttpMethod.Put, $"/api/trips/{tripId}", new
             {
-                customerId, truckId = vanId, driverId, sourceLocation = "Origin", destinationLocation = "Updated",
+                customerId, vehicleId = vanId, driverId, sourceLocation = "Origin", destinationLocation = "Updated",
                 freightAmount = 400, tripType = 1
             });
             Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
@@ -145,6 +152,30 @@ public sealed class FleetVehicleTests
             })).GetGuid();
             Assert.Equal(400, (await GetDataAsync(client, $"/api/invoices/{invoiceId}")).GetProperty("totalAmount").GetDecimal());
             Assert.Empty((await GetDataAsync(client, "/api/analytics/fuel-consumption")).EnumerateArray());
+
+            await using var upgradedDb = factory.CreateFleetContext();
+            var migrator = upgradedDb.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261201034356_GeneralizeFleetVehicles");
+            var previousVehicleId = await upgradedDb.Database.SqlQuery<Guid>($"""
+                SELECT [TruckId] AS [Value] FROM [TruckDocuments] WHERE [Id] = {docId}
+                """).SingleAsync();
+            Assert.Equal(trailerId, previousVehicleId);
+
+            await migrator.MigrateAsync();
+            var retainedDocument = await upgradedDb.VehicleDocuments.SingleAsync(row => row.Id == docId);
+            Assert.Equal(trailerId, retainedDocument.VehicleId);
+            var retiredIdentifiers = await upgradedDb.Database.SqlQueryRaw<int>("""
+                SELECT COUNT(*) AS [Value]
+                FROM (
+                    SELECT [name] FROM sys.objects WHERE [is_ms_shipped] = 0
+                    UNION ALL
+                    SELECT [name] FROM sys.columns WHERE OBJECTPROPERTY([object_id], 'IsUserTable') = 1
+                    UNION ALL
+                    SELECT [name] FROM sys.indexes WHERE OBJECTPROPERTY([object_id], 'IsUserTable') = 1
+                ) AS identifiers
+                WHERE LOWER([name]) LIKE N'%truck%'
+                """).SingleAsync();
+            Assert.Equal(0, retiredIdentifiers);
         }
         finally
         {

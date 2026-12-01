@@ -8,15 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.Vehicles;
 
-
 [Route("api/vehicleloans")]
-
-
-
-[Route("api/truckloans")]
-
-
-
 [Authorize(Policy = FleetPermissions.Billing)]
 public class VehicleLoansController
 : BaseController

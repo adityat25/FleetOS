@@ -25,10 +25,6 @@ public sealed class BillingLookupsController(FleetDbContext db) : ControllerBase
         {
             "customers" => db.Customers.AsNoTracking().Select(customer => new { customer.Id, Label = customer.CustomerName }),
             "vehicles" => db.Vehicles.AsNoTracking().Select(vehicle => new { vehicle.Id, Label = vehicle.VehicleNumber }),
-            "trucks" => db.Vehicles.AsNoTracking()
-                .Where(vehicle => vehicle.VehicleType == VehicleTypeEnum.Truck || vehicle.VehicleType == VehicleTypeEnum.Trailer ||
-                    vehicle.VehicleType == VehicleTypeEnum.Container)
-                .Select(vehicle => new { vehicle.Id, Label = vehicle.VehicleNumber }),
             "trips" => db.Trips.AsNoTracking().Select(trip => new { trip.Id, Label = trip.TripNumber }),
             "completed-trips" => db.Trips.AsNoTracking().Where(trip => trip.TripStatus == TripStatusEnum.Completed)
                 .Select(trip => new { trip.Id, Label = trip.TripNumber }),

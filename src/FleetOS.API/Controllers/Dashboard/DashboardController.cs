@@ -34,7 +34,6 @@ public sealed class DashboardController
 
     [Authorize(Policy = FleetPermissions.OperationsRead)]
     [HttpGet("vehicle-status")]
-    [HttpGet("truck-status")]
     public async Task<IActionResult>
         VehicleStatus(
             CancellationToken cancellationToken)

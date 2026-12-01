@@ -9,11 +9,6 @@ using Microsoft.AspNetCore.Mvc;
 namespace FleetOS.API.Controllers.Vehicles;
 
 [Route("api/vehicledocuments")]
-
-
-[Route("api/truckdocuments")]
-
-
 [Authorize(Policy = FleetPermissions.OperationsRead)]
 public class VehicleDocumentsController
     : BaseController

@@ -13,11 +13,9 @@ namespace FleetOS.Infrastructure.Services;
 
 public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unitOfWork, IMapper mapper) : IVehicleService
 {
-    public async Task<Result<Guid>> CreateAsync(CreateVehicleRequest request, bool legacy, CancellationToken cancellationToken)
+    public async Task<Result<Guid>> CreateAsync(CreateVehicleRequest request, CancellationToken cancellationToken)
     {
         var details = GetDetails(request);
-        if (legacy && !IsLegacyType(details.VehicleType))
-            return Result<Guid>.Failure("This route accepts legacy fleet vehicle types only.");
         if (await vehicles.HasDuplicateIdentifiersAsync(details, null, cancellationToken))
             return Result<Guid>.Failure("A vehicle already uses one of these identifiers.");
 
@@ -39,9 +37,9 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
     }
 
     public async Task<Result<PagedResult<VehicleDto>>> GetAllAsync(
-        VehicleQuery request, bool legacy, CancellationToken cancellationToken)
+        VehicleQuery request, CancellationToken cancellationToken)
     {
-        var page = await vehicles.GetPageAsync(request, legacy, cancellationToken);
+        var page = await vehicles.GetPageAsync(request, cancellationToken);
         return Result<PagedResult<VehicleDto>>.Ok(new()
         {
             Items = mapper.Map<List<VehicleDto>>(page.Items),
@@ -51,24 +49,22 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
         });
     }
 
-    public async Task<Result<VehicleDetailDto>> GetByIdAsync(Guid id, bool legacy, CancellationToken cancellationToken)
+    public async Task<Result<VehicleDetailDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var vehicle = await vehicles.GetReadOnlyByIdAsync(id, cancellationToken);
-        return IsVisible(vehicle, legacy)
-            ? Result<VehicleDetailDto>.Ok(mapper.Map<VehicleDetailDto>(vehicle))
-            : Result<VehicleDetailDto>.Failure("Vehicle not found.");
+        return vehicle is null
+            ? Result<VehicleDetailDto>.Failure("Vehicle not found.")
+            : Result<VehicleDetailDto>.Ok(mapper.Map<VehicleDetailDto>(vehicle));
     }
 
     public async Task<Result> UpdateAsync(
-        Guid id, UpdateVehicleRequest request, bool legacy, CancellationToken cancellationToken)
+        Guid id, UpdateVehicleRequest request, CancellationToken cancellationToken)
     {
         var vehicle = await vehicles.GetByIdAsync(id, cancellationToken);
-        if (vehicle is null || !IsVisible(vehicle, legacy))
+        if (vehicle is null)
             return Result.Failure("Vehicle not found.");
 
-        var details = GetDetails(request, vehicle.VehicleType, legacy);
-        if (legacy && !IsLegacyType(details.VehicleType))
-            return Result.Failure("This route accepts legacy fleet vehicle types only.");
+        var details = GetDetails(request, vehicle.VehicleType);
         if (details.VehicleType != vehicle.VehicleType &&
             (vehicle.VehicleStatus == VehicleStatusEnum.OnTrip || await vehicles.HasOpenTripAsync(id, cancellationToken)))
             return Result.Failure("Finish or cancel the vehicle's trips before changing its type.");
@@ -95,10 +91,10 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
         }
     }
 
-    public async Task<Result> DeleteAsync(Guid id, bool legacy, CancellationToken cancellationToken)
+    public async Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken)
     {
         var vehicle = await vehicles.GetByIdAsync(id, cancellationToken);
-        if (vehicle is null || !IsVisible(vehicle, legacy))
+        if (vehicle is null)
             return Result.Failure("Vehicle not found.");
         if (vehicle.VehicleStatus == VehicleStatusEnum.OnTrip || await vehicles.HasOpenTripAsync(id, cancellationToken))
             return Result.Failure("Finish or cancel the vehicle's trips before deleting it.");
@@ -116,17 +112,14 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
     }
 
     private static VehicleDetails GetDetails(
-        VehicleRequestBase request, VehicleTypeEnum? currentType = null, bool legacy = false)
+        VehicleRequestBase request, VehicleTypeEnum? currentType = null)
     {
-        VehicleTypeEnum? categoryType = request.VehicleCategory switch
+        var type = request.VehicleType ?? currentType ?? (request.VehicleCategory switch
         {
             VehicleCategoryEnum.Trailer => VehicleTypeEnum.Trailer,
             VehicleCategoryEnum.Container => VehicleTypeEnum.Container,
-            null => null,
             _ => VehicleTypeEnum.Truck
-        };
-        var type = request.VehicleType ?? (legacy ? categoryType ?? currentType : currentType ?? categoryType)
-            ?? VehicleTypeEnum.Truck;
+        });
         var category = type switch
         {
             VehicleTypeEnum.Trailer => VehicleCategoryEnum.Trailer,
@@ -136,8 +129,7 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
             _ => null
         };
         var towable = type is VehicleTypeEnum.Trailer or VehicleTypeEnum.Container;
-        // Older clients submitted identifiers and fuel data even for trailers and containers.
-        // Retain those stored values on edits so legacy records can be round-tripped.
+        // Preserve registration and fuel details when round-tripping existing towable records.
         return new VehicleDetails(
             type, request.OwnershipType, request.VehicleNumber.Trim(),
             Normalize(request.RegistrationNumber), Normalize(request.ChassisNumber), Normalize(request.EngineNumber),
@@ -146,7 +138,5 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
     }
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    private static bool IsVisible(Vehicle? vehicle, bool legacy) => vehicle is not null && (!legacy || IsLegacyType(vehicle.VehicleType));
-    private static bool IsLegacyType(VehicleTypeEnum type) => type is VehicleTypeEnum.Truck or VehicleTypeEnum.Trailer or VehicleTypeEnum.Container;
     private static bool IsDuplicate(DbUpdateException error) => error.InnerException is SqlException { Number: 2601 or 2627 };
 }

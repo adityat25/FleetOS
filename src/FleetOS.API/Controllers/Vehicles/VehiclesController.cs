@@ -8,25 +8,22 @@ using Microsoft.AspNetCore.Mvc;
 namespace FleetOS.API.Controllers.Vehicles;
 
 [Route("api/vehicles")]
-[Route("api/trucks")]
 [Authorize(Policy = FleetPermissions.OperationsRead)]
 public sealed class VehiclesController(IVehicleService vehicles) : BaseController
 {
-    private bool Legacy => Request.Path.StartsWithSegments("/api/trucks");
-
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] VehicleQuery request, CancellationToken cancellationToken) =>
-        HandleResponse(await vehicles.GetAllAsync(request, Legacy, cancellationToken));
+        HandleResponse(await vehicles.GetAllAsync(request, cancellationToken));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken) =>
-        HandleResponse(await vehicles.GetByIdAsync(id, Legacy, cancellationToken));
+        HandleResponse(await vehicles.GetByIdAsync(id, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = FleetPermissions.OperationsWrite)]
     public async Task<IActionResult> Create(CreateVehicleRequest request, CancellationToken cancellationToken)
     {
-        var result = await vehicles.CreateAsync(request, Legacy, cancellationToken);
+        var result = await vehicles.CreateAsync(request, cancellationToken);
         return result.Success
             ? Created($"{Request.PathBase}{Request.Path}/{result.Data}", result)
             : HandleResponse(result);
@@ -35,10 +32,10 @@ public sealed class VehiclesController(IVehicleService vehicles) : BaseControlle
     [HttpPut("{id:guid}")]
     [Authorize(Policy = FleetPermissions.OperationsWrite)]
     public async Task<IActionResult> Update(Guid id, UpdateVehicleRequest request, CancellationToken cancellationToken) =>
-        HandleResponse(await vehicles.UpdateAsync(id, request, Legacy, cancellationToken));
+        HandleResponse(await vehicles.UpdateAsync(id, request, cancellationToken));
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = FleetPermissions.OperationsWrite)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-        HandleResponse(await vehicles.DeleteAsync(id, Legacy, cancellationToken));
+        HandleResponse(await vehicles.DeleteAsync(id, cancellationToken));
 }

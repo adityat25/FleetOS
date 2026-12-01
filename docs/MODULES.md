@@ -1,6 +1,6 @@
 # FleetOS project overview
 
-FleetOS is a .NET 10 backend with an ASP.NET Core API, a Hangfire worker, and SQL Server persistence through EF Core. [Database design](DATABASE_DESIGN.md)
+FleetOS combines an Angular 21 web client, a .NET 10 ASP.NET Core API, and a Hangfire worker. The API and worker use EF Core for SQL Server persistence. [Database design](DATABASE_DESIGN.md) · [Web setup](../src/FleetOS.Web/README.md)
 
 ## SDK setup
 
@@ -31,7 +31,7 @@ dotnet --version
 
 ```mermaid
 flowchart TB
-    Client["Same-origin web client"] -->|HTTPS, JWT and refresh cookie| API["FleetOS.API"]
+    Client["FleetOS.Web Angular client"] -->|Same-origin HTTPS, JWT, and session cookies| API["FleetOS.API"]
     API -->|Fleet requests| Services["Fleet services"]
     Services --> Persistence["Repositories and FleetDbContext"]
     Persistence --> FleetSql[("SQL Server fleet tables")]
@@ -48,24 +48,27 @@ Services depend on repository interfaces and a scoped unit of work. EF Core impl
 
 | Project | Responsibility |
 | --- | --- |
+| `FleetOS.Web` | Dashboard, fleet and billing forms, reports, staff administration, and Copilot. The Angular development server proxies API requests to ASP.NET Core. The API can serve the published Angular build from `wwwroot`. |
 | `FleetOS.API` | HTTP routes, cookie and CSRF handling, authorization policies, staff audit stamping, and the admin Hangfire dashboard |
 | `FleetOS.Application` | Service and repository interfaces, DTOs, pagination models, and mappings |
 | `FleetOS.Domain` | Fleet entities, enums, and domain rules for creation and updates |
 | `FleetOS.Infrastructure` | Service and repository implementations, EF Core contexts, migrations, and Identity account storage |
 | `FleetOS.BackgroundJobs` | Hangfire worker and scheduled analytics and forecasting services |
 | `FleetOS.AI` | Chat, embedding, and Qdrant clients and services |
-| `FleetOS.API.Tests` | SQL Server integration tests for authentication, authorization, and account lifecycle |
+| `FleetOS.API.Tests` | SQL Server integration tests for staff accounts, authorization, session rotation and expiry, and mixed-fleet operations |
 
 ## Staff authentication
 
 FleetOS uses ASP.NET Core Identity for staff accounts. Angular keeps short-lived JWT access tokens in memory and sends them as `Authorization: Bearer <accessToken>` to the same-origin API. The browser stores the rotating refresh token in a secure, HTTP-only, same-site cookie. Staff accounts have one of four roles and use GUIDs for user and role IDs.
 
-| Role | Access |
-| --- | --- |
-| Admin | Staff administration, all fleet modules, AI chat, and Hangfire |
-| Operations | Manage vehicles, drivers, assignments, routes, customers, trips, and related operational records |
-| Finance | Manage invoices, payments, allocations, trip expenses, vehicle loans, and installments. Read financial reports |
-| Viewer | Read operational records and summaries. Financial values are omitted from shared responses |
+| Policy | Roles | Access |
+| --- | --- | --- |
+| `Staff.Admin` | Admin | Staff administration, AI chat, and Hangfire |
+| `Operations.Read` | Admin, Operations, Viewer | Read fleet and dispatch records, operational dashboard data, and operational reports |
+| `Operations.Write` | Admin, Operations | Manage vehicles, drivers, assignments, routes, customers, trips, fuel, and maintenance records |
+| `Billing.Manage` | Admin, Finance | Manage invoices, payments, allocations, trip expenses, vehicle loans, and installments. Read financial reports and billing lookup lists |
+
+Shared responses omit fields marked `OperationalCost` for Viewer accounts. Finance uses dedicated billing lookup routes for vehicle, trip, and customer pickers. [Authorization policies](../src/FleetOS.API/Authentication/WebAuthenticationExtensions.cs)
 
 ### First administrator
 
@@ -99,7 +102,7 @@ Apply the `AddStaffSessions` Identity migration and set `Auth__Session__SigningK
 ### Browser requests
 
 1. Request `GET /api/auth/csrf` over HTTPS. Keep the response cookie and send the returned `token` in the `X-CSRF-TOKEN` header for login, refresh, password setup, and logout. Cookie-authenticated API writes also require the header.
-2. Send `POST /api/auth/login` with `email` and `password`. A successful response is `200 OK` with `accessToken`, `expiresAt`, and `sessionId`. Use `GET /api/auth/me` with the bearer token to read the current GUID, role, and permissions.
+2. Send `POST /api/auth/login` with `email` and `password`. A successful response is `200 OK` with `accessToken`, `expiresAt`, `sessionId`, and `activityRefreshAfterSeconds`. Sign-in sets both the refresh cookie and an Identity application cookie used for browser access to Hangfire. Use `GET /api/auth/me` with the bearer token to read the current GUID, role, and permissions.
 3. To renew, fetch a fresh CSRF token and POST to the returned `refreshUrl` with cookies enabled. Send the current `sessionId` to keep renewal tied to the same login. On page reload the browser cookie can restore the session. Reusing a rotated refresh token revokes the session. `POST /api/auth/logout` revokes its tokens and clears the cookies.
 4. As Admin, use `GET /api/staff/roles` to obtain role GUIDs. Send `POST /api/staff/invitations` with `email` and `roleId`. Give the returned `userId` and one-time `token` to the intended staff member through a private channel. They send both values and their chosen `password` to `POST /api/auth/set-password`.
 5. Use `PUT /api/staff/{id}` with `roleId` and `isEnabled` to manage access. `POST /api/staff/{id}/password-setup` issues a fresh one-time token for an enabled account. Password setup tokens expire after 24 hours. Role changes, disabling an account, and password resets invalidate the affected sessions.
@@ -108,8 +111,99 @@ The Admin role can open `/hangfire/` on the API's HTTPS origin. The background w
 
 ## Mixed fleet
 
-Use `/api/vehicles` for the vehicle register. The register supports server-side search by identifier, registration, make, or model and filtering by vehicle type. Vehicle documents, loans, breakdowns, and odometer records use `vehicleId`. The legacy truck routes and truck-named JSON properties remain available for clients during the transition.
+Use `/api/vehicles` for the vehicle register. The register supports server-side search by vehicle number, registration, make, or model and filters for `vehicleType`, `towable`, `available`, and `usesFuel`. Vehicle documents, loans, breakdowns, and odometer records use `vehicleId`. Finance can select any vehicle type through `/api/billing-lookups/vehicles`.
 
-A new trip selects one powered vehicle and can include trailer and container IDs in `attachedVehicleIds`. A planned trip's attachments can be edited. Send an empty array to clear them, or omit the field to preserve them on an update. Starting a trip checks availability for the driver and each selected vehicle. Completing or cancelling an active trip releases the selected vehicles. Cargo weight and unit can be supplied together when relevant. Fuel readings apply to vehicles that use the fuel-volume workflow, with electric trips using distance and travel time.
+A new trip selects one powered vehicle and can include trailer and container IDs in `attachedVehicleIds`. A planned trip's attachments can be edited. Send an empty array to clear them, or omit the field to preserve them on an update. Starting a trip checks availability for the driver and each selected vehicle. Completing or cancelling an active trip releases the selected vehicles. Cargo weight and unit can be supplied together when relevant. Diesel, petrol, CNG, and LNG vehicles use the recorded fuel-volume workflow. Electric trips can record distance and travel time.
 
-Run the HTTP integration test with `dotnet test FleetOS.sln`. The test creates and removes an isolated database on SQL Server LocalDB. Set `FLEETOS_TEST_SQL_SERVER` to use another SQL Server instance where your Windows account can create test databases.
+## API data flow
+
+The Angular client sends requests to ASP.NET Core controllers. Fleet controllers typically call an application service, which validates the request and uses repositories backed by `FleetDbContext`. The service saves related changes through the scoped unit of work. Read endpoints return DTOs or report aggregates. The tables below list the physical SQL Server names used in those operations. [Database relationships](DATABASE_DESIGN.md)
+
+### Staff and sessions
+
+Bearer tokens and session-backed Identity cookies are checked against `auth.StaffSessions` and `auth.AspNetUsers`. With activity extension enabled, authenticated requests to protected endpoints can update the idle deadline. The fleet, reporting, and Copilot tables below show the data accessed by each handler.
+
+| Endpoint | What it does | Reads | Writes |
+| --- | --- | --- | --- |
+| `GET /api/auth/csrf` | Returns an antiforgery token and the configured refresh URL. Sets the antiforgery cookie. | — | — |
+| `POST /api/auth/login` | Checks credentials and account status, starts a staff session, and returns a JWT and session cookies. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles`, `auth.AspNetUserClaims`, `auth.AspNetRoleClaims`, `auth.StaffSessions` | `auth.AspNetUsers` for lockout counters when needed. `auth.StaffSessions` for the new session and session cleanup. |
+| `POST /api/auth/refresh` by default | Uses the refresh cookie to renew the JWT and rotate the refresh token. Reuse of a rotated token revokes the active session. | `auth.StaffSessions`, `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | `auth.StaffSessions` for the new hash, updated idle deadline when enabled, or replay revocation. |
+| `GET /api/auth/me` | Returns the signed-in staff ID, email, role, and permissions. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | — |
+| `POST /api/auth/set-password` | Redeems a setup or recovery token, confirms the email, and resets password and lockout state. | `auth.AspNetUsers` | `auth.AspNetUsers` including the password hash and security stamp. |
+| `POST /api/auth/logout` | Revokes the current session and clears authentication cookies. | — | `auth.StaffSessions` deletes the matching row when a session ID is available. |
+| `GET /api/staff` | Lists staff accounts with their role and enabled and confirmation status. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | — |
+| `GET /api/staff/roles` | Lists role IDs and names for the staff form. | `auth.AspNetRoles` | — |
+| `POST /api/staff/invitations` | Creates an unconfirmed staff account, assigns a role, and returns a password setup token. | `auth.AspNetRoles`, `auth.AspNetUsers` | `auth.AspNetUsers`, `auth.AspNetUserRoles` |
+| `PUT /api/staff/{id}` | Updates the role or enabled state. A security stamp change invalidates existing sessions. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | `auth.AspNetUsers` and `auth.AspNetUserRoles` when the role changes. |
+| `POST /api/staff/{id}/password-setup` | Updates the enabled account's security stamp and returns a fresh setup token. | `auth.AspNetUsers` | `auth.AspNetUsers` |
+
+### Fleet, dispatch, and maintenance
+
+For the resource paths below, `GET` on the collection lists records and `POST` creates a record. `GET`, `PUT`, and `DELETE` on `/{id}` read, update, and soft-delete a single record where supported. These reads use `Operations.Read` and writes use `Operations.Write`. Trip expenses use `Billing.Manage` for every action.
+
+| Endpoint | What it does | Reads | Writes |
+| --- | --- | --- | --- |
+| `/api/vehicles` and `/{id}` | Lists, creates, updates, and soft-deletes vehicle records. Type changes and deletion check for open trips that use the vehicle as primary or attachment. | `Vehicles`. Type changes and deletion can also read `Trips` and `TripVehicleAttachments`. | `Vehicles` |
+| `/api/drivers` and `/{id}` | Manages driver profiles and availability. | `Drivers` | `Drivers` |
+| `/api/customers` and `/{id}` | Manages customer profiles, contact details, and billing settings. | `Customers` | `Customers` |
+| `/api/routes` and `/{id}` | Manages reusable routes with origin, destination, distance, and estimates. | `Routes` | `Routes` |
+| `/api/driverassignments` and `/{id}` | Pairs a driver with a powered vehicle. A `PUT` with `releasedDate` ends the current pairing. | `DriverAssignments`, `Drivers`, `Vehicles` | `DriverAssignments` |
+| `/api/driverdocuments` and `/{id}` | Tracks licence and credential metadata for a driver. | `DriverDocuments`, `Drivers` | `DriverDocuments` |
+| `/api/vehicledocuments` and `/{id}` | Tracks registration, permit, insurance, and other document metadata for a vehicle. | `VehicleDocuments`, `Vehicles` | `VehicleDocuments` |
+| `/api/vehicleodometers` and `/{id}` | Records and edits dated odometer readings. Create and update compare the submitted value with the latest applicable history record. | `VehicleOdometerHistories`, `Vehicles` | `VehicleOdometerHistories` |
+| `GET /api/trips` | Lists trips with customer, driver, and primary vehicle details. | `Trips`, `Customers`, `Drivers`, `Vehicles` | — |
+| `GET /api/trips/{id}` | Loads trip details, route, attached vehicles, status history, and related operational and billing records used by the detail query. | List tables plus `Routes`, `TripVehicleAttachments`, `TripStatusHistories`, `FuelEntries`, `TripExpenses`, `Invoices` | — |
+| `POST /api/trips` | Creates a planned trip with a driver, primary vehicle, and optional trailers or containers. | `Customers`, `Drivers`, `Vehicles` | `Trips`, `TripStatusHistories`, `TripVehicleAttachments` when supplied. |
+| `PUT /api/trips/{id}` | Updates a planned trip and replaces its attachments when supplied. | `Trips`, `TripVehicleAttachments`, `Customers`, `Drivers`, `Vehicles` | `Trips`, `TripVehicleAttachments` when the selection changes. |
+| `DELETE /api/trips/{id}` | Soft-deletes a planned trip. | `Trips` | `Trips` |
+| `POST /api/trips/{id}/start` | Moves a planned trip to `InTransit` and marks the driver and selected vehicles `OnTrip`. It can link an existing start odometer reading. | `Trips`, `TripVehicleAttachments`, `Vehicles`, `Drivers` | `Trips`, `Vehicles`, `Drivers`, `TripStatusHistories` |
+| `POST /api/trips/{id}/complete` | Completes an in-transit trip, records actual distance, hours, tolls, and applicable fuel, and releases assigned resources. It can link an existing end odometer reading. | `Trips`, `TripVehicleAttachments`, `Vehicles`, `Drivers` | `Trips`, `Vehicles`, `Drivers` when the driver's status changes, `TripStatusHistories` |
+| `POST /api/trips/{id}/cancel` | Cancels a planned or in-transit trip and releases resources if it was in transit. | `Trips`, `TripVehicleAttachments`. In-transit cancellation also reads `Vehicles` and `Drivers`. | `Trips`, `TripStatusHistories`. In-transit cancellation also updates `Vehicles` and any driver released. |
+| `POST /api/trips/{id}/advance` | Adds to the trip's `AdvanceAmount` and recalculates `BalanceAmount`. | `Trips` | `Trips` |
+| `/api/fuelentries` and `/{id}`, plus `GET /api/fuelentries/trip/{tripId}` | Lists or records fuel purchases. Creation requires the trip's fuel-using primary vehicle. A fuel entry can reference an existing odometer reading. | `FuelEntries`, `Trips`, `Vehicles`, `Drivers` | `FuelEntries` |
+| `/api/tripexpenses` and `/{id}`, plus `GET /api/tripexpenses/trip/{tripId}` | Lists or records trip expenses. The profitability reports aggregate the amounts by trip. | `TripExpenses`, `Trips` | `TripExpenses` |
+| `/api/servicehistories` and `/{id}` | Records service, costs, and an optional odometer reference. | `ServiceHistories`, `Vehicles`, `VehicleOdometerHistories` | `ServiceHistories` |
+| `/api/vehiclebreakdowns` and `/{id}` | Records breakdowns with an optional trip link. Creating a breakdown sets the vehicle status to `Breakdown`. | `VehicleBreakdowns`, `Vehicles`, `Trips` | `VehicleBreakdowns`. Creation also updates `Vehicles`. |
+
+[Fleet controllers](../src/FleetOS.API/Controllers/Vehicles) · [Trip service](../src/FleetOS.Infrastructure/Services/Trips/TripService.cs)
+
+### Billing and financing
+
+These endpoints use `Billing.Manage`. The same collection and `/{id}` conventions apply where supported.
+
+| Endpoint | What it does | Reads | Writes |
+| --- | --- | --- | --- |
+| `/api/invoices` and `/{id}` | Creates a draft invoice for a completed trip and copies its customer ID. Detail shows allocation totals. Updates are allowed before the invoice reaches `Paid`, and deletion applies to drafts. | `Invoices`, `Trips`, `Customers`, `PaymentAllocations` | `Invoices` |
+| `/api/payments` and `/{id}` | Records payments from customers. Detail shows allocations and the available balance. Updates and deletion require a payment without allocations. | `Payments`, `Customers`, `PaymentAllocations` | `Payments` |
+| `GET /api/paymentallocations` and `GET /api/paymentallocations/{id}` | Lists allocations and identifies the linked payment and invoice. | `PaymentAllocations`, `Payments`, `Invoices` | — |
+| `POST /api/paymentallocations` | Applies part or all of a payment to an invoice after checking customer ownership and available balances. Triggers invoice payment status recalculation. | `Payments`, `Invoices`, `PaymentAllocations` | `PaymentAllocations`, `Invoices` |
+| `PUT /api/paymentallocations/{id}` | Returns a validation error because allocations are immutable. | — | — |
+| `DELETE /api/paymentallocations/{id}` | Soft-deletes an allocation and triggers invoice payment status recalculation. | `PaymentAllocations`, `Invoices` | `PaymentAllocations`, `Invoices` |
+| `/api/vehicleloans` and `/{id}`, plus `POST /api/vehicleloans/{id}/change-status` | Manages vehicle loan terms and lifecycle status. | `VehicleLoans`, `Vehicles` | `VehicleLoans` |
+| `GET /api/emiinstallments`, `GET /api/emiinstallments/{id}`, `POST /api/emiinstallments`, `POST /api/emiinstallments/{id}/mark-paid`, `DELETE /api/emiinstallments/{id}` | Lists, creates, and soft-deletes loan installments. `mark-paid` records the repayment details and status on the installment. | `EMIs`, `VehicleLoans` | `EMIs` |
+| `GET /api/billing-lookups/{resource}` | Returns paginated IDs and labels for `customers`, `vehicles`, `trips`, or `completed-trips`. | `Customers`, `Vehicles`, or `Trips` according to the selected resource. | — |
+
+### Dashboard, reports, and Copilot
+
+Angular's overview uses the dashboard endpoints and its Reports pages use the dashboard and analytics endpoints. Reports return live aggregates from the tables shown. The Hangfire jobs write their own [scheduled analytics tables](DATABASE_DESIGN.md#scheduled-analytics-and-forecasts).
+
+| Endpoint | What it does | Reads | Writes |
+| --- | --- | --- | --- |
+| `GET /api/dashboard/summary` | Returns fleet and driver totals, selected status counts, and the number of trips booked in the current UTC month. | `Vehicles`, `Drivers`, `Trips` | — |
+| `GET /api/dashboard/vehicle-status` | Counts vehicles by status. | `Vehicles` | — |
+| `GET /api/dashboard/driver-status` | Counts drivers by status. | `Drivers` | — |
+| `GET /api/dashboard/recent-trips` | Returns the 10 most recently created trips with vehicle, driver, and customer labels. | `Trips`, `Vehicles`, `Drivers`, `Customers` | — |
+| `GET /api/dashboard/monthly-profit` | Groups completed trips by booking month and subtracts trip expenses from freight revenue. | `Trips`, `TripExpenses` | — |
+| `GET /api/dashboard/revenue-chart` | Groups completed-trip freight revenue by booking month. | `Trips` | — |
+| `GET /api/analytics/fuel-consumption` | Sums trip distance and purchased fuel by vehicle and calculates mileage. | `Vehicles`, `Trips`, `FuelEntries` | — |
+| `GET /api/analytics/fuel-cost` | Sums recorded fuel purchase costs and calculates fuel cost per kilometre by vehicle. | `Vehicles`, `Trips`, `FuelEntries` | — |
+| `GET /api/analytics/trip-profitability` | Uses freight revenue and trip expenses to calculate profit and margin by trip. | `Trips`, `TripExpenses`, `Customers` | — |
+| `GET /api/analytics/driver-scores` | Computes live scores using completed trips, fuel efficiency, and trip-linked breakdowns. | `Drivers`, `Trips`, `VehicleBreakdowns` | — |
+| `GET /api/analytics/fleet-kpis` | Calculates fleet utilization, freight revenue per vehicle, average trip profit margin, and mileage from trips with recorded fuel. | `Vehicles`, `Trips`, `TripExpenses` | — |
+| `POST /api/ai/chat` | Sends the submitted JSON string to the configured chat provider and returns the generated reply. | — | — |
+
+Monthly profit, revenue chart, fuel cost, trip profitability, and fleet KPIs require `Billing.Manage`. The other dashboard and analytics endpoints require `Operations.Read`. Copilot requires `Staff.Admin`. [Dashboard queries](../src/FleetOS.Infrastructure/Repositories/DashboardRepository.cs) · [Analytics queries](../src/FleetOS.Infrastructure/Repositories/AnalyticsRepository.cs) · [Chat service](../src/FleetOS.AI/Services/AiChatService.cs)
+
+## Verification
+
+Run the HTTP integration tests with `dotnet test FleetOS.sln`. The suite creates and removes isolated databases on SQL Server LocalDB. Set `FLEETOS_TEST_SQL_SERVER` to use another SQL Server instance where your Windows account can create test databases.

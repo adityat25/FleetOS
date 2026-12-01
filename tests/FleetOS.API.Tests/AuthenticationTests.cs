@@ -74,9 +74,9 @@ public sealed class AuthenticationTests
             Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/vehicles")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/invoices")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/billing-lookups/customers")).StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/truckbreakdowns")).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/truckbreakdowns")).StatusCode);
-            using var forbiddenBreakdown = await SendAsync(viewer, HttpMethod.Post, "/api/truckbreakdowns", new { });
+            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/vehiclebreakdowns")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/vehiclebreakdowns")).StatusCode);
+            using var forbiddenBreakdown = await SendAsync(viewer, HttpMethod.Post, "/api/vehiclebreakdowns", new { });
             Assert.Equal(HttpStatusCode.Forbidden, forbiddenBreakdown.StatusCode);
 
             var created = await ReadJsonAsync(await SendAsync(operations, HttpMethod.Post, "/api/customers", new

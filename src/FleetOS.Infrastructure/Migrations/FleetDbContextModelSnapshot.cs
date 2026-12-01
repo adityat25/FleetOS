@@ -119,8 +119,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -181,8 +180,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Year")
                         .HasColumnType("int");
@@ -238,8 +236,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -763,12 +760,10 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("VehicleOdometerHistoryId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckOdometerHistoryId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -908,8 +903,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("WeightUnit")
                         .HasMaxLength(30)
@@ -1099,8 +1093,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -1167,8 +1160,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleLoanId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckLoanId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -1231,12 +1223,10 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("VehicleOdometerHistoryId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckOdometerHistoryId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("VendorName")
                         .HasMaxLength(250)
@@ -1327,21 +1317,18 @@ namespace FleetOS.Infrastructure.Migrations
 
                     b.Property<string>("VehicleCategory")
                         .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)")
-                        .HasColumnName("TruckCategory");
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("VehicleNumber")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)")
-                        .HasColumnName("TruckNumber");
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("VehicleStatus")
                         .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)")
-                        .HasColumnName("TruckStatus");
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("VehicleType")
                         .IsConcurrencyToken()
@@ -1349,7 +1336,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)")
-                        .HasDefaultValue("Truck");
+                        .HasDefaultValue("Truck", "DF_Vehicles_VehicleType");
 
                     b.HasKey("Id");
 
@@ -1368,7 +1355,7 @@ namespace FleetOS.Infrastructure.Migrations
                     b.HasIndex("VehicleNumber")
                         .IsUnique();
 
-                    b.ToTable("Trucks", (string)null);
+                    b.ToTable("Vehicles");
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleBreakdown", b =>
@@ -1424,8 +1411,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -1433,7 +1419,7 @@ namespace FleetOS.Infrastructure.Migrations
 
                     b.HasIndex("VehicleId");
 
-                    b.ToTable("TruckBreakdowns", (string)null);
+                    b.ToTable("VehicleBreakdowns");
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleDocument", b =>
@@ -1484,14 +1470,13 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
                     b.HasIndex("VehicleId");
 
-                    b.ToTable("TruckDocuments", (string)null);
+                    b.ToTable("VehicleDocuments");
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleOdometerHistory", b =>
@@ -1534,14 +1519,13 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
                     b.HasIndex("VehicleId", "ReadingDate");
 
-                    b.ToTable("TruckOdometerHistories", (string)null);
+                    b.ToTable("VehicleOdometerHistories");
                 });
 
             modelBuilder.Entity("VehicleLoan", b =>
@@ -1597,14 +1581,13 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid>("VehicleId")
-                        .HasColumnType("uniqueidentifier")
-                        .HasColumnName("TruckId");
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
                     b.HasIndex("VehicleId");
 
-                    b.ToTable("TruckLoans", (string)null);
+                    b.ToTable("VehicleLoans");
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Analytics.DriverScore", b =>

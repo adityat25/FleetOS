@@ -14,12 +14,9 @@ internal sealed class VehicleRepository : EfRepository<Vehicle>, IVehicleReposit
 
     public VehicleRepository(FleetDbContext context) : base(context) => _context = context;
 
-    public Task<PagedResult<Vehicle>> GetPageAsync(VehicleQuery request, bool legacy, CancellationToken cancellationToken)
+    public Task<PagedResult<Vehicle>> GetPageAsync(VehicleQuery request, CancellationToken cancellationToken)
     {
         var query = Entities.AsNoTracking();
-        if (legacy)
-            query = query.Where(vehicle => vehicle.VehicleType == VehicleTypeEnum.Truck ||
-                vehicle.VehicleType == VehicleTypeEnum.Trailer || vehicle.VehicleType == VehicleTypeEnum.Container);
         if (request.VehicleType is { } type)
             query = query.Where(vehicle => vehicle.VehicleType == type);
         if (request.Towable is { } towable)

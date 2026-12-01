@@ -1,0 +1,191 @@
+<div class="auth-layout">
+  <main class="auth-main">
+    <div><app-brand /></div>
+    <section class="auth-form stack" aria-labelledby="auth-title">
+      <header>
+        <h1 id="auth-title">{{ setup ? 'Set your password' : 'Sign in to FleetOS' }}</h1>
+        <p class="muted">
+          {{
+            setup
+              ? 'Enter the account ID and one-time code from your FleetOS administrator.'
+              : 'Use your staff account to access the fleet workspace.'
+          }}
+        </p>
+      </header>
+      @if (completed()) {
+        <p class="alert alert-success" role="status">
+          Your password is ready. You can sign in now.
+        </p>
+        <a routerLink="/login" class="button button-block">Sign in</a>
+      } @else {
+        @if (notice()) {
+          <p class="alert" role="status">{{ notice() }}</p>
+        }
+        @if (error()) {
+          <p class="alert alert-error" role="alert">{{ error() }}</p>
+        }
+        <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          @if (setup) {
+            <div class="field">
+              <label for="account-id"
+                >Account ID <span class="required" aria-hidden="true">*</span></label
+              >
+              <input
+                class="control"
+                id="account-id"
+                formControlName="userId"
+                required
+                autocomplete="off"
+                spellcheck="false"
+                [attr.aria-invalid]="
+                  setupForm.controls.userId.touched && setupForm.controls.userId.invalid
+                "
+                [attr.aria-describedby]="
+                  setupForm.controls.userId.touched && setupForm.controls.userId.invalid
+                    ? 'id-error'
+                    : null
+                "
+              />
+              @if (setupForm.controls.userId.touched && setupForm.controls.userId.invalid) {
+                <span id="id-error" class="field-error"
+                  >Enter the account ID provided by your administrator.</span
+                >
+              }
+            </div>
+            <div class="field">
+              <label for="setup-token"
+                >One-time code <span class="required" aria-hidden="true">*</span></label
+              >
+              <input
+                class="control"
+                id="setup-token"
+                formControlName="token"
+                required
+                autocomplete="one-time-code"
+                spellcheck="false"
+                [attr.aria-invalid]="
+                  setupForm.controls.token.touched && setupForm.controls.token.invalid
+                "
+                [attr.aria-describedby]="
+                  setupForm.controls.token.touched && setupForm.controls.token.invalid
+                    ? 'token-error'
+                    : null
+                "
+              />
+              @if (setupForm.controls.token.touched && setupForm.controls.token.invalid) {
+                <span id="token-error" class="field-error"
+                  >Enter the one-time code provided by your administrator.</span
+                >
+              }
+            </div>
+          } @else {
+            <div class="field">
+              <label for="email"
+                >Work email <span class="required" aria-hidden="true">*</span></label
+              >
+              <input
+                class="control"
+                id="email"
+                type="email"
+                autocomplete="username"
+                formControlName="email"
+                required
+                placeholder="you@company.com"
+                [attr.aria-invalid]="
+                  loginForm.controls.email.touched && loginForm.controls.email.invalid
+                "
+                [attr.aria-describedby]="
+                  loginForm.controls.email.touched && loginForm.controls.email.invalid
+                    ? 'email-error'
+                    : null
+                "
+              />
+              @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
+                <span id="email-error" class="field-error">Enter a valid email address.</span>
+              }
+            </div>
+          }
+          <div class="field">
+            <label for="password"
+              >{{ setup ? 'New password' : 'Password' }}
+              <span class="required" aria-hidden="true">*</span></label
+            >
+            <div class="control-with-action">
+              <input
+                class="control"
+                id="password"
+                [type]="showPassword() ? 'text' : 'password'"
+                formControlName="password"
+                required
+                [attr.autocomplete]="setup ? 'new-password' : 'current-password'"
+                [attr.aria-invalid]="
+                  form.controls.password.touched && form.controls.password.invalid
+                "
+                [attr.aria-describedby]="
+                  form.controls.password.touched && form.controls.password.invalid
+                    ? 'password-error'
+                    : setup
+                      ? 'password-hint'
+                      : null
+                "
+              />
+              <button
+                type="button"
+                class="button button-quiet button-icon"
+                [attr.aria-pressed]="showPassword()"
+                aria-label="Show password"
+                (click)="showPassword.set(!showPassword())"
+              >
+                <svg
+                  class="ui-icon"
+                  [lucideIcon]="showPassword() ? 'eye-off' : 'eye'"
+                  [size]="19"
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+            @if (form.controls.password.touched && form.controls.password.invalid) {
+              <span id="password-error" class="field-error">{{
+                setup
+                  ? 'Enter a password between 12 and 128 characters.'
+                  : 'Enter your password (up to 128 characters).'
+              }}</span>
+            } @else if (setup) {
+              <span id="password-hint" class="field-hint"
+                >Use 12–128 characters, including upper and lower case letters, a number, and a
+                symbol.</span
+              >
+            }
+          </div>
+          <button type="submit" class="button button-block" [disabled]="loading()">
+            @if (loading()) {
+              <span class="spinner" aria-hidden="true"></span>
+            }
+            {{
+              loading()
+                ? setup
+                  ? 'Saving password…'
+                  : 'Signing in…'
+                : setup
+                  ? 'Set password'
+                  : 'Sign in'
+            }}
+          </button>
+        </form>
+        <p class="small">
+          <a [routerLink]="setup ? '/login' : '/set-password'">{{
+            setup ? 'Back to sign in' : 'Set up or reset your password'
+          }}</a>
+        </p>
+      }
+    </section>
+    <footer class="auth-footer">© {{ year }} FleetOS</footer>
+  </main>
+  <aside class="auth-art">
+    <img src="/fleet-highway.webp" alt="" fetchpriority="high" width="1000" height="1250" />
+    <div class="auth-art-copy">
+      <h2>Fleet operations</h2>
+      <p>Manage vehicles, drivers, trips, and maintenance in one workspace.</p>
+    </div>
+  </aside>
+</div>

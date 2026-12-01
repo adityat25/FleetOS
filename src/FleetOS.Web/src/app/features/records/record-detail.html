@@ -1,0 +1,164 @@
+@let data = state();
+@if (!data || data.state === 'loading') {
+  <app-page-header [title]="resource.singular" />
+  <section class="card"><app-loading label="Loading record" /></section>
+} @else if (data.state === 'error') {
+  <app-page-header [title]="resource.singular" />
+  <section class="card">
+    @if (missingRecord(data.cause)) {
+      <app-state title="Record not found"
+        ><a class="button button-secondary" [routerLink]="base">Return to list</a></app-state
+      >
+    } @else {
+      <app-state
+        title="Unable to load record"
+        [message]="data.error"
+        kind="error"
+        [retryable]="true"
+        (retry)="retry()"
+      />
+    }
+  </section>
+} @else {
+  @let row = data.data;
+  <app-page-header [title]="heading(row)" [description]="resource.singular + ' details'">
+    <div class="cluster">
+      <a [routerLink]="base" class="button button-secondary">Back to list</a>
+      @if (canWrite()) {
+        @if (config.edit && (!config.canEdit || config.canEdit(row))) {
+          <a [routerLink]="[base, row.id, 'edit']" class="button">
+            <svg class="ui-icon" lucideIcon="pencil" [size]="17" aria-hidden="true" /> Edit
+          </a>
+        }
+        @if (config.actions?.length || !config.canDelete || config.canDelete(row)) {
+          <details class="profile" #actions>
+            <summary class="button button-secondary">
+              Actions
+              <svg class="ui-icon" lucideIcon="chevron-down" [size]="15" aria-hidden="true" />
+            </summary>
+            <div class="profile-panel">
+              @for (action of config.actions; track action.path) {
+                @if (!action.applies || action.applies(row)) {
+                  <button
+                    class="button button-quiet"
+                    type="button"
+                    (click)="actions.removeAttribute('open'); choose(action)"
+                  >
+                    {{ action.label }}
+                  </button>
+                }
+              }
+              @if (!config.canDelete || config.canDelete(row)) {
+                <button
+                  class="button button-quiet"
+                  type="button"
+                  (click)="actions.removeAttribute('open'); choose('delete')"
+                >
+                  Delete {{ resource.singular.toLowerCase() }}
+                </button>
+              }
+            </div>
+          </details>
+        }
+      }
+    </div>
+  </app-page-header>
+  <div class="stack">
+    <section class="card card-padding" [attr.aria-label]="resource.singular + ' information'">
+      <dl class="detail-grid">
+        @for (column of columns(); track column.key) {
+          <div>
+            <dt>{{ column.label }}</dt>
+            <dd>
+              @if (column.type === 'badge') {
+                <app-badge [text]="format(row[column.key], column)" />
+              } @else {
+                {{ format(row[column.key], column) }}
+              }
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+    @if (resource.key === 'trips') {
+      <nav class="cluster" aria-label="Related trip records">
+        <a
+          class="button button-secondary"
+          routerLink="/dispatch/fuel"
+          [queryParams]="{ trip: row.id }"
+          >Fuel entries</a
+        >
+        @if (canReadExpenses()) {
+          <a
+            class="button button-secondary"
+            routerLink="/dispatch/expenses"
+            [queryParams]="{ trip: row.id }"
+            >Trip expenses</a
+          >
+        }
+      </nav>
+    }
+    @for (collection of config.collections; track collection.key) {
+      <section class="card">
+        <header class="card-header">
+          <h2>{{ collection.title }}</h2>
+        </header>
+        <app-table
+          [label]="collection.title"
+          [rows]="rows(row, collection.key)"
+          [columns]="collection.columns"
+        />
+      </section>
+    }
+  </div>
+
+  @if (dialog(); as action) {
+    @if (action === 'delete') {
+      <app-modal
+        [title]="'Delete ' + resource.singular.toLowerCase()"
+        [busy]="busy()"
+        (dismissed)="close()"
+      >
+        <div class="stack">
+          <p>
+            Remove <strong>{{ heading(row) }}</strong> from {{ resource.title.toLowerCase() }}?
+          </p>
+          @if (error(); as failure) {
+            <p class="alert alert-error" role="alert">{{ failure.message }}</p>
+          }
+          <div class="form-actions">
+            <button
+              class="button button-secondary"
+              type="button"
+              [disabled]="busy()"
+              (click)="close()"
+            >
+              Cancel
+            </button>
+            <button
+              class="button button-danger"
+              type="button"
+              [disabled]="busy()"
+              (click)="apply()"
+            >
+              {{ busy() ? 'Deleting…' : 'Delete' }}
+            </button>
+          </div>
+        </div>
+      </app-modal>
+    } @else {
+      <app-modal [title]="action.label" [busy]="busy()" (dismissed)="close()">
+        <app-record-form
+          [fields]="action.fields"
+          [record]="row"
+          [busy]="busy()"
+          [error]="error()"
+          [submitLabel]="action.label"
+          (saved)="apply($event)"
+          (cancelled)="close()"
+          formId="action"
+        />
+      </app-modal>
+    }
+  }
+}

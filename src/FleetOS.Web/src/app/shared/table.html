@@ -1,0 +1,77 @@
+@if (visible().length) {
+  <div class="table-scroll" role="region" [attr.aria-label]="label()" tabindex="0">
+    <table class="data-table">
+      <caption class="sr-only">
+        {{
+          label()
+        }}
+      </caption>
+      <thead>
+        <tr>
+          @for (column of columns(); track column.key) {
+            <th
+              scope="col"
+              [attr.aria-sort]="ordering()?.key === column.key ? ordering()?.direction : null"
+            >
+              @if (sortable()) {
+                <button type="button" class="table-sort" (click)="sort(column.key)">
+                  {{ column.label }}
+                  <svg
+                    class="ui-icon"
+                    [lucideIcon]="
+                      ordering()?.key !== column.key
+                        ? 'arrow-up-down'
+                        : ordering()?.direction === 'ascending'
+                          ? 'arrow-up'
+                          : 'arrow-down'
+                    "
+                    [size]="13"
+                    aria-hidden="true"
+                  />
+                </button>
+              } @else {
+                {{ column.label }}
+              }
+            </th>
+          }
+          @if (actions()) {
+            <th scope="col">Actions</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of visible(); track row.id) {
+          <tr>
+            @for (column of columns(); track column.key; let first = $first) {
+              <td [class.table-primary]="first">
+                @let text = format(row[column.key], column);
+                @if (first && detailsBase()) {
+                  <a [routerLink]="[detailsBase(), row.id]">{{ text }}</a>
+                } @else if (column.type === 'badge' && text !== '—') {
+                  <app-badge [text]="text" />
+                } @else {
+                  {{ text }}
+                }
+              </td>
+            }
+            @if (actions(); as actionTemplate) {
+              <td>
+                <ng-container
+                  [ngTemplateOutlet]="actionTemplate"
+                  [ngTemplateOutletContext]="{ $implicit: row }"
+                />
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (search() || filter()) {
+  <app-state
+    title="No matching records"
+    message="Change the search or filter to see more records."
+  />
+} @else {
+  <app-state title="No records yet" [message]="emptyMessage()" />
+}

@@ -1,0 +1,146 @@
+<app-page-header
+  title="Staff access"
+  description="Invite staff and manage roles and account access."
+>
+  <button
+    type="button"
+    class="button"
+    [disabled]="state()?.state !== 'ready'"
+    (click)="choose('invite')"
+  >
+    <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> Invite staff
+  </button>
+</app-page-header>
+<section class="card">
+  @let data = state();
+  @if (!data || data.state === 'loading') {
+    <app-loading label="Loading staff accounts" />
+  } @else if (data.state === 'error') {
+    <app-state
+      kind="error"
+      title="Staff accounts unavailable"
+      [message]="data.error"
+      [retryable]="true"
+      (retry)="reload()"
+    />
+  } @else {
+    <div class="table-tools">
+      <div class="control-with-icon">
+        <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
+        <label class="sr-only" for="staff-search">Search staff</label>
+        <input
+          #searchBox
+          id="staff-search"
+          type="search"
+          class="control"
+          placeholder="Search staff…"
+          (input)="search.set(searchBox.value)"
+        />
+      </div>
+    </div>
+    <app-table
+      label="Staff accounts"
+      [columns]="columns"
+      [rows]="rows()"
+      [search]="search()"
+      [actions]="actions"
+    />
+  }
+</section>
+
+<ng-template #actions let-row>
+  <div class="cluster">
+    <button type="button" class="button button-secondary" (click)="choose('edit', row)">
+      Edit access
+    </button>
+    @if (row.isEnabled) {
+      <button type="button" class="button button-quiet" (click)="choose('reset', row)">
+        Issue setup code
+      </button>
+    }
+  </div>
+</ng-template>
+
+@if (dialog(); as open) {
+  @switch (open.mode) {
+    @case ('invite') {
+      <app-modal title="Invite staff" [busy]="busy()" (dismissed)="close()">
+        <app-record-form
+          [fields]="staffFields()"
+          [error]="error()"
+          [busy]="busy()"
+          submitLabel="Create invitation"
+          (cancelled)="close()"
+          (saved)="save($event)"
+        />
+      </app-modal>
+    }
+    @case ('edit') {
+      <app-modal title="Edit staff access" [busy]="busy()" (dismissed)="close()">
+        <div class="stack">
+          <p class="wrap muted">{{ open.row.email }}</p>
+          <app-record-form
+            [fields]="staffFields()"
+            [record]="open.row"
+            [error]="error()"
+            [busy]="busy()"
+            (cancelled)="close()"
+            (saved)="save($event)"
+          />
+        </div>
+      </app-modal>
+    }
+    @case ('reset') {
+      <app-modal title="Issue password setup code" [busy]="busy()" (dismissed)="close()">
+        <div class="stack">
+          <p>
+            Issue a one-time code for <strong class="wrap">{{ open.row.email }}</strong
+            >? This ends their current sessions.
+          </p>
+          @if (error(); as failure) {
+            <p class="alert alert-error" role="alert">{{ failure.message }}</p>
+          }
+          <div class="form-actions">
+            <button
+              class="button button-secondary"
+              type="button"
+              [disabled]="busy()"
+              (click)="close()"
+            >
+              Cancel
+            </button>
+            <button class="button" type="button" [disabled]="busy()" (click)="save()">
+              {{ busy() ? 'Issuing…' : 'Issue code' }}
+            </button>
+          </div>
+        </div>
+      </app-modal>
+    }
+    @case ('code') {
+      <app-modal title="Password setup details" (dismissed)="close()">
+        <div class="stack">
+          <p>
+            Share these details privately with the staff member. The one-time code expires after 24
+            hours.
+          </p>
+          <dl class="stack">
+            <div>
+              <dt>Account ID</dt>
+              <dd class="token-display">{{ open.code.userId }}</dd>
+            </div>
+            <div>
+              <dt>One-time code</dt>
+              <dd class="token-display">{{ open.code.token }}</dd>
+            </div>
+          </dl>
+          <div class="form-actions">
+            <button class="button button-secondary" type="button" (click)="close()">Done</button>
+            <button class="button" type="button" (click)="copy(open.code)">
+              Copy setup details
+            </button>
+          </div>
+        </div>
+      </app-modal>
+    }
+  }
+}

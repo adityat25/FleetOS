@@ -106,7 +106,7 @@ public class CustomerService : ICustomerService
             .Ok(result);
     }
 
-    public async Task<Result<CustomerDto>>
+    public async Task<Result<CustomerDetailDto>>
         GetByIdAsync(
             Guid id,
             CancellationToken cancellationToken)
@@ -116,17 +116,17 @@ public class CustomerService : ICustomerService
 
         if (customer is null)
         {
-            return Result<CustomerDto>
+            return Result<CustomerDetailDto>
                 .Failure(
                     MessageHelper.NotFound(
                         EntityNames.Customer));
         }
 
         var dto =
-            _mapper.Map<CustomerDto>(
+            _mapper.Map<CustomerDetailDto>(
                 customer);
 
-        return Result<CustomerDto>
+        return Result<CustomerDetailDto>
             .Ok(dto);
     }
 

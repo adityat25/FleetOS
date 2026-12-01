@@ -27,3 +27,17 @@ public class CustomerDto
     [OperationalCost]
     public decimal CreditLimit { get; set; }
 }
+
+public sealed class CustomerDetailDto : CustomerDto
+{
+    [OperationalCost]
+    public string? GSTNumber { get; set; }
+
+    [OperationalCost]
+    public string? PANNumber { get; set; }
+    public string? Address { get; set; }
+    public string? City { get; set; }
+    public string? State { get; set; }
+    public string? Pincode { get; set; }
+    public string? Notes { get; set; }
+}

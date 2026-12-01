@@ -25,4 +25,18 @@
     <ProjectReference Include="..\FleetOS.Infrastructure\FleetOS.Infrastructure.csproj" />
   </ItemGroup>
 
+  <Target Name="IncludeFleetOsWeb" AfterTargets="ComputeFilesToPublish" Condition="'$(IncludeFleetOsWeb)' == 'true'">
+    <PropertyGroup>
+      <FleetOsWebOutput>$(MSBuildProjectDirectory)/../FleetOS.Web/dist/fleetos-web/browser</FleetOsWebOutput>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(FleetOsWebOutput)/index.html')" Text="Build FleetOS.Web before publishing the Angular UI." />
+    <ItemGroup>
+      <FleetOsWebFiles Include="$(FleetOsWebOutput)/**/*" />
+      <ResolvedFileToPublish Include="@(FleetOsWebFiles)">
+        <RelativePath>wwwroot/%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
 </Project>

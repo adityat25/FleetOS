@@ -1,0 +1,112 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { finalize, map, of, switchMap } from 'rxjs';
+import { Api, ApiError, missingRecord, readError } from '../../core/api';
+import { load } from '../../core/load-state';
+import { ResourceKey, ResourceLink } from '../../core/navigation';
+import { SessionService } from '../../core/session';
+import { DataRow, guid, recordPath } from '../../shared/records';
+import { Loading, Notifications, PageHeader, State } from '../../shared/ui';
+import { catalog } from './catalog';
+import { RecordForm, RecordPayload } from './record-form';
+
+@Component({
+  selector: 'app-record-editor',
+  imports: [Loading, PageHeader, RecordForm, RouterLink, State],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './record-editor.html',
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
+})
+export class RecordEditor {
+  private readonly api = inject(Api);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
+  private readonly notifications = inject(Notifications);
+  private readonly session = inject(SessionService);
+  private readonly editor = viewChild(RecordForm);
+  protected readonly resource = this.route.snapshot.data['resource'] as ResourceLink & {
+    group: string;
+  };
+  protected readonly config = catalog[this.resource.key as ResourceKey];
+  protected readonly base = '/' + this.resource.group + '/' + this.resource.key;
+  private readonly endpoint = this.resource.endpoint ?? this.resource.key;
+  protected readonly id = toSignal(this.route.paramMap.pipe(map((params) => params.get('id'))), {
+    initialValue: null,
+  });
+  protected readonly heading = computed(
+    () => (this.id() ? 'Edit ' : 'Add ') + this.resource.singular.toLowerCase(),
+  );
+  protected readonly busy = signal(false);
+  protected readonly error = signal<ApiError | null>(null);
+  private readonly refresh = signal(0);
+  private readonly query = computed(() => ({ id: this.id(), refresh: this.refresh() }));
+  protected readonly state = toSignal(
+    toObservable(this.query).pipe(
+      switchMap(({ id }) =>
+        id
+          ? load(this.api.result<DataRow>(recordPath(this.endpoint, id)))
+          : of({ state: 'ready' as const, data: null }),
+      ),
+    ),
+  );
+  protected readonly missingRecord = missingRecord;
+
+  canLeave(): boolean {
+    return (
+      !this.session.user() ||
+      (!this.busy() &&
+        (!this.editor()?.form.dirty || window.confirm('Discard your unsaved changes?')))
+    );
+  }
+
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.editor()?.form.dirty || this.busy()) event.preventDefault();
+  }
+
+  protected cancel(): void {
+    const id = this.id();
+    void this.router.navigate(id ? [this.base, id] : [this.base]);
+  }
+
+  protected retry(): void {
+    this.refresh.update((value) => value + 1);
+  }
+
+  protected save(payload: RecordPayload): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    const id = this.id();
+    this.api
+      .send<{ data?: string | { id?: string } }>(
+        id ? 'PUT' : 'POST',
+        recordPath(this.endpoint, id ?? undefined),
+        payload,
+      )
+      .pipe(
+        takeUntilDestroyed(this.destroy),
+        finalize(() => this.busy.set(false)),
+      )
+      .subscribe({
+        next: (response) => {
+          this.editor()?.form.markAsPristine();
+          this.busy.set(false);
+          this.notifications.show(this.resource.singular + (id ? ' updated.' : ' created.'));
+          const created = response?.data;
+          const target = id ?? guid((typeof created === 'string' ? created : created?.id) ?? null);
+          void this.router.navigate(target ? [this.base, target] : [this.base]);
+        },
+        error: (error) => this.error.set(readError(error, 'Could not save this record.')),
+      });
+  }
+}

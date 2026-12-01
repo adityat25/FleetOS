@@ -26,7 +26,7 @@ public class TruckDto
 
     public FuelTypeEnum FuelType { get; set; }
 
-    public TruckOwnershipTypeEnum TruckCategory { get; set; }
+    public TruckCategoryEnum TruckCategory { get; set; }
 
-    public TruckOwnershipTypeEnum Status { get; set; }
+    public TruckStatusEnum Status { get; set; }
 }

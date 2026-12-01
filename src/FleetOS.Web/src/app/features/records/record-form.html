@@ -1,0 +1,111 @@
+<form [formGroup]="form" class="stack" (ngSubmit)="submit()" novalidate>
+  @if (error(); as failure) {
+    <p class="alert alert-error" role="alert">{{ failure.message }}</p>
+  }
+  <fieldset class="form-grid fieldset-reset" [disabled]="busy()">
+    @for (field of fields(); track field.key) {
+      @let control = form.controls[field.key];
+      @let id = formId() + '-' + field.key;
+      @let message = fieldMessage(field);
+      <div class="field" [class.field-wide]="field.wide">
+        <label [attr.for]="id"
+          >{{ field.label }}
+          @if (field.required) {
+            <span class="required" aria-hidden="true">*</span>
+          }
+        </label>
+        @switch (field.kind) {
+          @case ('reference') {
+            <app-reference-picker
+              [id]="id"
+              [label]="field.label"
+              [reference]="field.reference!"
+              [value]="referenceValue(field.key)"
+              [selectedLabel]="selectedLabel(field)"
+              [disabled]="busy()"
+              [invalid]="!!message"
+              [describedBy]="message ? id + '-error' : null"
+              (valueChange)="choose(field, $event)"
+            />
+          }
+          @case ('select') {
+            <select
+              [id]="id"
+              class="control"
+              [formControl]="control"
+              [required]="!!field.required"
+              [attr.aria-invalid]="!!message"
+              [attr.aria-describedby]="message ? id + '-error' : null"
+            >
+              <option [ngValue]="null">Select {{ field.label.toLowerCase() }}</option>
+              @for (option of field.options; track option.value) {
+                <option [ngValue]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          }
+          @case ('memo') {
+            <textarea
+              [id]="id"
+              class="control"
+              [formControl]="control"
+              [attr.maxlength]="field.max ?? null"
+              [attr.aria-invalid]="!!message"
+              [attr.aria-describedby]="message ? id + '-error' : null"
+            ></textarea>
+          }
+          @case ('boolean') {
+            <select [id]="id" class="control" [formControl]="control">
+              <option [ngValue]="true">Yes</option>
+              <option [ngValue]="false">No</option>
+            </select>
+          }
+          @case ('number') {
+            <input
+              [id]="id"
+              class="control"
+              type="number"
+              [formControl]="control"
+              [required]="!!field.required"
+              [attr.min]="field.min ?? null"
+              [attr.step]="field.step ?? 'any'"
+              [attr.aria-invalid]="!!message"
+              [attr.aria-describedby]="message ? id + '-error' : null"
+            />
+          }
+          @default {
+            <input
+              [id]="id"
+              class="control"
+              [formControl]="control"
+              [required]="!!field.required"
+              [type]="field.kind === 'datetime' ? 'datetime-local' : field.kind"
+              [attr.step]="field.kind === 'datetime' ? 1 : null"
+              [attr.maxlength]="field.max ?? null"
+              [attr.aria-invalid]="!!message"
+              [attr.aria-describedby]="message ? id + '-error' : null"
+            />
+          }
+        }
+        @if (message) {
+          <span class="field-error" [id]="id + '-error'">{{ message }}</span>
+        }
+      </div>
+    }
+  </fieldset>
+  <div class="form-actions">
+    <button
+      class="button button-secondary"
+      type="button"
+      [disabled]="busy()"
+      (click)="cancelled.emit()"
+    >
+      Cancel
+    </button>
+    <button class="button" type="submit" [disabled]="busy()">
+      @if (busy()) {
+        <span class="spinner" aria-hidden="true"></span>
+      }
+      {{ busy() ? 'Saving…' : submitLabel() }}
+    </button>
+  </div>
+</form>

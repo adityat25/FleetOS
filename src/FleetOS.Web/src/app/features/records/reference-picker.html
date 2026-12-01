@@ -1,0 +1,94 @@
+<div class="reference-picker">
+  <div class="cluster">
+    <button
+      type="button"
+      [id]="id()"
+      class="button button-secondary"
+      [disabled]="disabled()"
+      [attr.aria-expanded]="open()"
+      [attr.aria-invalid]="invalid()"
+      [attr.aria-describedby]="describedBy()"
+      (click)="open.set(!open())"
+    >
+      <span class="wrap">{{ display() }}</span
+      ><svg class="ui-icon" lucideIcon="chevron-down" [size]="16" aria-hidden="true" />
+    </button>
+    @if (value()) {
+      <button
+        type="button"
+        class="button button-quiet"
+        [disabled]="disabled()"
+        (click)="select(null)"
+      >
+        Clear
+      </button>
+    }
+  </div>
+  @if (open()) {
+    <div class="card card-padding stack" [attr.aria-label]="label() + ' options'">
+      <div class="field">
+        <label [attr.for]="id() + '-search'">{{
+          billingLookup() ? 'Search options' : 'Search this page'
+        }}</label>
+        <input
+          #term
+          type="search"
+          class="control"
+          [id]="id() + '-search'"
+          maxlength="100"
+          [value]="search()"
+          (input)="setSearch(term.value)"
+          (keydown.enter)="$event.preventDefault()"
+        />
+      </div>
+      @let data = state();
+      @if (!data || data.state === 'loading') {
+        <app-loading label="Loading options" />
+      } @else if (data.state === 'error') {
+        <app-state
+          title="Options unavailable"
+          [message]="data.error"
+          kind="error"
+          [retryable]="true"
+          (retry)="retry()"
+        />
+      } @else {
+        @if (visible().length) {
+          <div class="stack">
+            @for (item of visible(); track item.id) {
+              <button
+                class="button button-secondary"
+                type="button"
+                [attr.aria-pressed]="value() === item.id"
+                (click)="select(item)"
+              >
+                {{ item.label }}
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="small muted" role="status">No options on this page.</p>
+        }
+        <div class="cluster">
+          <button
+            class="button button-quiet"
+            type="button"
+            [disabled]="page() <= 1"
+            (click)="page.set(page() - 1)"
+          >
+            Previous
+          </button>
+          <span class="small muted">Page {{ page() }}</span>
+          <button
+            class="button button-quiet"
+            type="button"
+            [disabled]="!data.data.hasNext"
+            (click)="page.set(page() + 1)"
+          >
+            Next
+          </button>
+        </div>
+      }
+    </div>
+  }
+</div>

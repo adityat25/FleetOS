@@ -1,0 +1,85 @@
+<app-page-header [title]="resource.title" [description]="resource.description">
+  <a *appHasPermission="write" class="button" [routerLink]="[base, 'new']">
+    <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> Add
+    {{ resource.singular.toLowerCase() }}
+  </a>
+</app-page-header>
+@if (siblings().length > 1) {
+  <nav class="section-tabs" [attr.aria-label]="resource.group + ' sections'">
+    @for (item of siblings(); track item.key) {
+      <a
+        class="button button-quiet tab"
+        [routerLink]="['/', item.group, item.key]"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        >{{ item.title }}</a
+      >
+    }
+  </nav>
+}
+@if (tripId(); as trip) {
+  <div class="cluster trip-scope">
+    <span class="small muted">Showing records for one trip</span>
+    <a class="button button-quiet" [routerLink]="base" (click)="go(1)">Clear trip filter</a>
+    @if (canReadTrip) {
+      <a class="button button-quiet" [routerLink]="['/dispatch/trips', trip]">Trip details</a>
+    }
+  </div>
+}
+<section class="card" [attr.aria-label]="resource.title">
+  <div class="table-tools">
+    <div class="control-with-icon">
+      <label for="record-search" class="sr-only">Search this page</label>
+      <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
+      <input
+        #searchBox
+        id="record-search"
+        type="search"
+        class="control"
+        placeholder="Search this page…"
+        [value]="search()"
+        (input)="search.set(searchBox.value)"
+      />
+    </div>
+    @if (filterColumn; as filterColumn) {
+      <div class="field">
+        <label for="record-filter" class="sr-only">Filter by {{ filterColumn.label }}</label>
+        <select
+          #filterBox
+          id="record-filter"
+          class="control"
+          [value]="status()"
+          (change)="status.set(filterBox.value)"
+        >
+          <option value="">All {{ filterColumn.label.toLowerCase() }} values</option>
+          @for (option of filterColumn.options; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+    }
+  </div>
+
+  @let data = state();
+  @if (!data || data.state === 'loading') {
+    <app-loading />
+  } @else if (data.state === 'error') {
+    <app-state
+      title="Unable to load records"
+      [message]="data.error"
+      kind="error"
+      [retryable]="true"
+      (retry)="retry()"
+    />
+  } @else {
+    <app-table
+      [label]="resource.title"
+      [rows]="data.data.items"
+      [columns]="columns()"
+      [detailsBase]="base"
+      [search]="search()"
+      [filter]="filter()"
+    />
+    <app-pagination [page]="data.data" (pageChange)="go($event)" (sizeChange)="resize($event)" />
+  }
+</section>

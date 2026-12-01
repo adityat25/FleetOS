@@ -36,7 +36,7 @@ public class TruckDetailDto
 
     public decimal CapacityTon { get; set; }
 
-    public DateOnly PurchaseDate { get; set; }
+    public DateOnly? PurchaseDate { get; set; }
 
     [OperationalCost]
     public decimal PurchasePrice { get; set; }

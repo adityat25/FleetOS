@@ -71,6 +71,11 @@ public sealed class AuthenticationTests
             Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync("/api/invoices")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/trips")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/invoices")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await operations.GetAsync("/api/billing-lookups/customers")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await finance.GetAsync("/api/truckbreakdowns")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/truckbreakdowns")).StatusCode);
+            using var forbiddenBreakdown = await SendAsync(viewer, HttpMethod.Post, "/api/truckbreakdowns", new { });
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenBreakdown.StatusCode);
 
             var created = await ReadJsonAsync(await SendAsync(operations, HttpMethod.Post, "/api/customers", new
             {
@@ -79,9 +84,19 @@ public sealed class AuthenticationTests
             var customerId = created.GetProperty("data").GetGuid();
             using var update = await SendAsync(operations, HttpMethod.Put, $"/api/customers/{customerId}", new
             {
-                customerName = "Test Customer", creditLimit = 500m
+                customerName = "Test Customer", creditLimit = 500m, city = "Pune", notes = "Test dispatch instructions"
             });
             Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+            var operationsDetail = (await ReadJsonAsync(await operations.GetAsync($"/api/customers/{customerId}")))
+                .GetProperty("data");
+            Assert.Equal("Pune", operationsDetail.GetProperty("city").GetString());
+            Assert.Equal("Test dispatch instructions", operationsDetail.GetProperty("notes").GetString());
+            var lookup = await ReadJsonAsync(await finance.GetAsync("/api/billing-lookups/customers?search=Test"));
+            Assert.False(lookup.GetProperty("hasNext").GetBoolean());
+            var option = Assert.Single(lookup.GetProperty("items").EnumerateArray());
+            Assert.Equal(customerId, option.GetProperty("id").GetGuid());
+            Assert.Equal("Test Customer", option.GetProperty("label").GetString());
+            Assert.Equal(2, option.EnumerateObject().Count());
             var viewerCustomer = (await ReadJsonAsync(await viewer.GetAsync($"/api/customers/{customerId}")))
                 .GetProperty("data");
             Assert.Equal("Test Customer", viewerCustomer.GetProperty("customerName").GetString());

@@ -6,22 +6,17 @@ namespace FleetOS.Application.Features.Trips.DTOs;
 public sealed class TripDetailDto
     : TripDto
 {
-    public string CustomerName { get; set; }
-        = null!;
-
-    public string TruckNumber { get; set; }
-        = null!;
-
-    public string DriverName { get; set; }
-        = null!;
-
     public string? RouteCode { get; set; }
 
-    public string SourceLocation { get; set; }
-        = null!;
+    public Guid? RouteId { get; set; }
 
-    public string DestinationLocation { get; set; }
-        = null!;
+    public DateTime? ActualStartDate { get; set; }
+
+    public DateTime? ActualEndDate { get; set; }
+
+    public decimal ActualDistanceKm { get; set; }
+
+    public decimal ActualFuelLiters { get; set; }
 
     public decimal LoadWeight { get; set; }
 

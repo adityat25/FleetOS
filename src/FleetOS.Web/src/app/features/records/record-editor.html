@@ -1,0 +1,44 @@
+<app-page-header [title]="heading()">
+  <button type="button" class="button button-secondary" [disabled]="busy()" (click)="cancel()">
+    Back
+  </button>
+</app-page-header>
+<section class="card card-padding">
+  @let data = state();
+  @if (!data || data.state === 'loading') {
+    <app-loading label="Loading record" />
+  } @else if (data.state === 'error') {
+    @if (missingRecord(data.cause)) {
+      <app-state title="Record not found"
+        ><a class="button button-secondary" [routerLink]="base">Return to list</a></app-state
+      >
+    } @else {
+      <app-state
+        title="Unable to load record"
+        [message]="data.error"
+        kind="error"
+        [retryable]="true"
+        (retry)="retry()"
+      />
+    }
+  } @else if (
+    id() && (!config.edit || (data.data && config.canEdit && !config.canEdit(data.data)))
+  ) {
+    <app-state
+      kind="locked"
+      title="Editing unavailable"
+      message="This record cannot be edited in its current state."
+    />
+  } @else {
+    @for (record of [data.data]; track record?.id) {
+      <app-record-form
+        [fields]="id() ? config.edit! : config.create"
+        [record]="record"
+        [busy]="busy()"
+        [error]="error()"
+        (saved)="save($event)"
+        (cancelled)="cancel()"
+      />
+    }
+  }
+</section>

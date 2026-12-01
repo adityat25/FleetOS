@@ -16,7 +16,7 @@ public interface ICustomerService
             PagedRequest request,
             CancellationToken cancellationToken);
 
-    Task<Result<CustomerDto>>
+    Task<Result<CustomerDetailDto>>
         GetByIdAsync(
             Guid id,
             CancellationToken cancellationToken);

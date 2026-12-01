@@ -12,9 +12,11 @@ public class TruckProfile : Profile
 
         CreateMap<UpdateTruckRequest, Truck>();
 
-        CreateMap<Truck, TruckDto>();
+        CreateMap<Truck, TruckDto>()
+            .ForMember(dto => dto.Status, options => options.MapFrom(truck => truck.TruckStatus));
 
-        CreateMap<Truck, TruckDetailDto>();
+        CreateMap<Truck, TruckDetailDto>()
+            .ForMember(dto => dto.Status, options => options.MapFrom(truck => truck.TruckStatus));
 
         CreateMap<TruckBreakdown, TruckBreakdownDto>()
             .ForMember(dto => dto.TruckNumber, options => options.MapFrom(entity => entity.Truck.TruckNumber))

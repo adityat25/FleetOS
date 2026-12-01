@@ -1,0 +1,170 @@
+<app-page-header
+  title="Fleet overview"
+  description="Fleet activity and operating status at a glance."
+>
+  <div class="cluster">
+    <span class="button button-secondary date-chip"
+      ><svg class="ui-icon" lucideIcon="calendar-days" [size]="16" aria-hidden="true" />{{
+        today | date: 'd MMM yyyy'
+      }}</span
+    >
+    <a *appHasPermission="write" class="button" routerLink="/dispatch/trips/new">
+      <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> New trip
+    </a>
+  </div>
+</app-page-header>
+
+<div class="dashboard-section">
+  @if (metrics().length) {
+    <section class="kpi-grid" aria-label="Key metrics">
+      @for (metric of metrics(); track metric.label) {
+        <article class="card kpi-card">
+          <span class="kpi-icon"
+            ><svg class="ui-icon" [lucideIcon]="metric.icon" [size]="21" aria-hidden="true"
+          /></span>
+          <h2 class="kpi-label">{{ metric.label }}</h2>
+          <p class="kpi-value">{{ metric.value }}</p>
+          <p class="kpi-note">{{ metric.note }}</p>
+        </article>
+      }
+    </section>
+  } @else if (ops) {
+    @let data = summary?.();
+    <section class="card">
+      @if (!data || data.state === 'loading') {
+        <app-loading label="Loading fleet metrics" />
+      } @else if (data.state === 'error') {
+        <app-state
+          kind="error"
+          title="Fleet metrics unavailable"
+          [message]="data.error"
+          [retryable]="true"
+          (retry)="reload()"
+        />
+      }
+    </section>
+  }
+
+  @if (ops) {
+    <div class="dashboard-grid">
+      <section class="card">
+        <header class="card-header">
+          <div>
+            <h2>Fleet status</h2>
+            <p>Trucks by current status</p>
+          </div>
+          <a class="button button-secondary" routerLink="/fleet/trucks">View fleet</a>
+        </header>
+        <div class="card-padding chart-content">
+          @let truckData = trucks?.();
+          @if (!truckData || truckData.state === 'loading') {
+            <app-loading label="Loading fleet status" />
+          } @else if (truckData.state === 'error') {
+            <app-state
+              kind="error"
+              title="Fleet status unavailable"
+              [message]="truckData.error"
+              [retryable]="true"
+              (retry)="reload()"
+            />
+          } @else {
+            <app-distribution
+              [entries]="truckData.data"
+              emptyMessage="Add a truck to see the fleet breakdown."
+            />
+          }
+        </div>
+      </section>
+      <section class="card">
+        <header class="card-header">
+          <div>
+            <h2>Driver status</h2>
+            <p>Driver availability and assignments</p>
+          </div>
+        </header>
+        <div class="card-padding chart-content">
+          @let driverData = drivers?.();
+          @if (!driverData || driverData.state === 'loading') {
+            <app-loading label="Loading driver status" />
+          } @else if (driverData.state === 'error') {
+            <app-state
+              kind="error"
+              title="Driver status unavailable"
+              [message]="driverData.error"
+              [retryable]="true"
+              (retry)="reload()"
+            />
+          } @else {
+            <app-distribution
+              [entries]="driverData.data"
+              emptyMessage="Add a driver to see availability."
+            />
+          }
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <header class="card-header">
+        <div>
+          <h2>Recent trips</h2>
+          <p>Most recently created trips</p>
+        </div>
+        <a class="button button-secondary" routerLink="/dispatch/trips">View all trips</a>
+      </header>
+      @let recentData = recent?.();
+      @if (!recentData || recentData.state === 'loading') {
+        <app-loading label="Loading recent trips" />
+      } @else if (recentData.state === 'error') {
+        <app-state
+          title="Trips unavailable"
+          kind="error"
+          [message]="recentData.error"
+          [retryable]="true"
+          (retry)="reload()"
+        />
+      } @else {
+        <app-table
+          label="Recent trips"
+          [rows]="recentRows()"
+          [columns]="tripColumns"
+          detailsBase="/dispatch/trips"
+          emptyMessage="Trips will appear here when they are planned."
+        />
+      }
+    </section>
+  }
+
+  @if (billing) {
+    <section class="card">
+      <header class="card-header">
+        <div>
+          <h2>Monthly finances</h2>
+          <p>Revenue, expenses, and profit from completed trips</p>
+        </div>
+        <a class="button button-secondary" routerLink="/reports/monthly-profit"
+          >View financial report</a
+        >
+      </header>
+      @let data = finance?.();
+      @if (!data || data.state === 'loading') {
+        <app-loading label="Loading monthly finances" />
+      } @else if (data.state === 'error') {
+        <app-state
+          kind="error"
+          title="Monthly finances unavailable"
+          [message]="data.error"
+          [retryable]="true"
+          (retry)="reload()"
+        />
+      } @else {
+        <app-table
+          label="Monthly finances"
+          [rows]="financeRows()"
+          [columns]="financeColumns"
+          emptyMessage="Completed trips will appear in this summary."
+        />
+      }
+    </section>
+  }
+</div>

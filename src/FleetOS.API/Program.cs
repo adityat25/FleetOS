@@ -77,6 +77,7 @@ public class Program
         }
 
         app.UseHttpsRedirection();
+        app.UseStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
@@ -84,6 +85,24 @@ public class Program
         app.MapControllers();
         app.MapHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] })
             .RequireAuthorization(FleetPermissions.Admin);
+
+        app.MapFallback(async context =>
+        {
+            var request = context.Request;
+            var index = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+            if (!(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) || !index.Exists ||
+                request.Path.StartsWithSegments("/api") || request.Path.StartsWithSegments("/hangfire") ||
+                request.Path.StartsWithSegments("/swagger"))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-cache";
+            if (HttpMethods.IsGet(request.Method))
+                await context.Response.SendFileAsync(index, context.RequestAborted);
+        }).AllowAnonymous();
 
         await app.RunAsync();
         return 0;

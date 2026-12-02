@@ -74,3 +74,7 @@ The entity review records the original findings behind these failed checks. [Ent
 ## Dedicated jobs database follow-up
 
 Chromium `143.0.7499.4` connected to the published API with an isolated fleet database and a separate Hangfire database. An Admin saw the worker and all four recurring schedules, then used **Trigger now** for `maintenance-prediction`. The jobs database recorded `Succeeded`. The fleet database stored the prediction linked to the test vehicle. SQL Server checks confirmed that the fleet database had no `HangFire` schema and the jobs database had no vehicle or maintenance prediction tables. [Background jobs setup](MODULES.md#background-jobs-setup)
+
+## Admin maintenance predictions follow-up
+
+Chromium `143.0.7499.4` verified the Admin overview on the published app with isolated fleet and jobs databases. The panel showed its empty state before a Hangfire run. After the run, it showed a vehicle with missing service history and another with 500 km remaining before service, with their estimated dates, risk scores, and vehicle links. A vehicle without odometer readings had no prediction. The panel recovered from an injected HTTP 500 and fit a 390 px viewport. A Viewer saw the regular overview, made no prediction request, and received HTTP 403 when calling the endpoint directly. [Dashboard API flow](MODULES.md#dashboard-reports-and-copilot)

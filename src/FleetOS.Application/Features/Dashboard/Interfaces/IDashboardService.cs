@@ -1,4 +1,5 @@
-﻿using FleetOS.Application.Features.Dashboard.DTOs;
+﻿using FleetOS.Application.Common.Pagination;
+using FleetOS.Application.Features.Dashboard.DTOs;
 using FleetOS.Application.Models;
 
 namespace FleetOS.Application.Features.Dashboard.Interfaces;
@@ -38,4 +39,7 @@ public interface IDashboardService
             DashboardRecentTripDto>>>
         GetRecentTripsAsync(
             CancellationToken cancellationToken);
+
+    Task<Result<PagedResult<DashboardMaintenancePredictionDto>>> GetMaintenancePredictionsAsync(
+        PagedRequest request, CancellationToken cancellationToken);
 }

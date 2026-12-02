@@ -1,6 +1,7 @@
 ﻿using FleetOS.Application.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using FleetOS.API.Common;
+using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Dashboard.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -90,4 +91,10 @@ public sealed class DashboardController
                 .GetRecentTripsAsync(
                     cancellationToken));
     }
+
+    [Authorize(Policy = FleetPermissions.Admin)]
+    [HttpGet("maintenance-predictions")]
+    public async Task<IActionResult> MaintenancePredictions(
+        [FromQuery] PagedRequest request, CancellationToken cancellationToken) =>
+        HandleResponse(await _service.GetMaintenancePredictionsAsync(request, cancellationToken));
 }

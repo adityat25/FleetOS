@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using FleetOS.Domain.Entities.Analytics;
 using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Entities.Customers;
 using FleetOS.Domain.Entities.Drivers;
@@ -168,6 +169,62 @@ public sealed class RecordIntegrityTests
             })).GetProperty("data").GetGuid();
             Assert.Equal("/fixtures/license.pdf",
                 (await GetAsync(client, $"/api/driverdocuments/{documentId}")).GetProperty("documentFilePath").GetString());
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AdminOverviewPagesLatestMaintenancePredictionsByRisk()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = await SignInAdminAsync(testHost);
+            const string endpoint = "/api/dashboard/maintenance-predictions";
+            var empty = await GetAsync(client, endpoint);
+            Assert.Empty(empty.GetProperty("items").EnumerateArray());
+            using var invalid = await client.GetAsync($"{endpoint}?pageSize=0");
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+            var now = DateTime.UtcNow;
+            var van = NewVehicle("MAINTENANCE-VAN");
+            var urgent = NewVehicle("MAINTENANCE-URGENT");
+            var deletedVehicle = NewVehicle("MAINTENANCE-DELETED");
+            deletedVehicle.SoftDelete();
+
+            var older = new MaintenancePrediction(van.Id, now, 99, "Older prediction", 0, null);
+            var upcoming = new MaintenancePrediction(van.Id, now.AddDays(2), 70, "Service interval exceeded.", 500, null);
+            var missingHistory = new MaintenancePrediction(urgent.Id, now, 90, "No service history available.", 0, null);
+            var deletedPrediction = new MaintenancePrediction(van.Id, now, 100, "Deleted prediction", 0, null);
+            deletedPrediction.SoftDelete();
+
+            await using (var db = testHost.CreateFleetContext())
+            {
+                db.AddRange(van, urgent, deletedVehicle, older, upcoming, missingHistory, deletedPrediction,
+                    new MaintenancePrediction(deletedVehicle.Id, now, 100, "Deleted vehicle", 0, null));
+                db.Entry(older).Property(prediction => prediction.GeneratedAt).CurrentValue = now.AddDays(-2);
+                db.Entry(deletedPrediction).Property(prediction => prediction.GeneratedAt).CurrentValue = now.AddDays(1);
+                await db.SaveChangesAsync();
+            }
+
+            var first = await GetAsync(client, $"{endpoint}?pageNumber=1&pageSize=1");
+            Assert.Equal(2, first.GetProperty("totalRecords").GetInt32());
+            var firstRow = Assert.Single(first.GetProperty("items").EnumerateArray());
+            Assert.Equal(urgent.Id, firstRow.GetProperty("vehicleId").GetGuid());
+            Assert.Equal(90m, firstRow.GetProperty("riskScore").GetDecimal());
+            Assert.Equal("No service history available.", firstRow.GetProperty("predictionReason").GetString());
+
+            var second = await GetAsync(client, $"{endpoint}?pageNumber=2&pageSize=1");
+            var secondRow = Assert.Single(second.GetProperty("items").EnumerateArray());
+            Assert.Equal(van.Id, secondRow.GetProperty("vehicleId").GetGuid());
+            Assert.Equal("MAINTENANCE-VAN", secondRow.GetProperty("vehicleNumber").GetString());
+            Assert.Equal("Service due within 1,000 km.", secondRow.GetProperty("predictionReason").GetString());
+            Assert.Equal(500, secondRow.GetProperty("estimatedRemainingKm").GetInt32());
+            Assert.Equal(upcoming.PredictedServiceDate, secondRow.GetProperty("predictedServiceDate").GetDateTime());
+            Assert.Equal(upcoming.GeneratedAt, secondRow.GetProperty("generatedAt").GetDateTime());
         }
         finally
         {

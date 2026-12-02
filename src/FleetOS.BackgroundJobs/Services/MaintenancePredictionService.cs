@@ -82,10 +82,13 @@ public sealed class MaintenancePredictionService
                     CalculateRiskScore(
                         remainingKm);
 
-                if (remainingKm <= 1000)
+                if (remainingKm == 0)
                 {
-                    reasons.Add(
-                        "Service interval exceeded.");
+                    reasons.Add("Service interval reached or exceeded.");
+                }
+                else if (remainingKm <= 1000)
+                {
+                    reasons.Add("Service due within 1,000 km.");
                 }
                 else if (remainingKm <= 3000)
                 {

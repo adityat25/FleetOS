@@ -336,7 +336,7 @@ The worker reads operational data through the repositories and saves results to 
 | --- | --- | --- | --- |
 | Fuel analytics, daily | `Vehicles`, `Trips` | `FuelAnalytics` | Inserts one row per eligible vehicle and UTC year/month using completed trips with positive actual fuel. Existing monthly rows are skipped. |
 | Driver scoring, daily | `Drivers`, `Trips`, `VehicleBreakdowns` | `DriverScores` | Inserts or updates the driver's score using completed trips, freight revenue, fuel efficiency, and breakdown count. |
-| Maintenance predictions, daily | `Vehicles`, `VehicleOdometerHistories`, `ServiceHistories`, `VehicleBreakdowns` | `MaintenancePredictions` | Inserts or updates predicted service timing and risk for eligible vehicles. |
+| Maintenance predictions, daily | `Vehicles`, `VehicleOdometerHistories`, `ServiceHistories`, `VehicleBreakdowns` | `MaintenancePredictions` | Inserts or updates predicted service timing, risk, and reasons for eligible vehicles. The Admin overview reads the latest prediction per vehicle. |
 | Expense forecasts, weekly | `Vehicles`, `FuelEntries`, `ServiceHistories`, `VehicleLoans`, `EMIs` | `ExpenseForecasts` | Inserts or updates the next month's forecast for each eligible vehicle using fuel, service, and installment history. |
 
 ## Staff accounts, roles, and sessions

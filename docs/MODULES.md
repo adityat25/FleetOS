@@ -208,7 +208,7 @@ These endpoints use `Billing.Manage`. The same collection and `/{id}` convention
 
 ### Dashboard, reports, and Copilot
 
-Angular's overview uses the dashboard endpoints and its Reports pages use the dashboard and analytics endpoints. Reports return live aggregates from the tables shown. The Hangfire jobs write their own [scheduled analytics tables](DATABASE_DESIGN.md#scheduled-analytics-and-forecasts).
+Angular's overview uses the dashboard endpoints and its Reports pages use the dashboard and analytics endpoints. Reports return live aggregates from the tables shown. The Admin overview also displays the vehicle maintenance estimates saved by the worker. [Scheduled analytics tables](DATABASE_DESIGN.md#scheduled-analytics-and-forecasts)
 
 | Endpoint | What it does | Reads | Writes |
 | --- | --- | --- | --- |
@@ -216,6 +216,7 @@ Angular's overview uses the dashboard endpoints and its Reports pages use the da
 | `GET /api/dashboard/vehicle-status` | Counts vehicles by status. | `Vehicles` | — |
 | `GET /api/dashboard/driver-status` | Counts drivers by status. | `Drivers` | — |
 | `GET /api/dashboard/recent-trips` | Returns the 10 most recently created trips with vehicle, driver, and customer labels. | `Trips`, `Vehicles`, `Drivers`, `Customers` | — |
+| `GET /api/dashboard/maintenance-predictions` | Returns a page with the latest saved estimate per vehicle, ordered by descending risk and then earliest service date. Includes the predicted concern, risk score, estimated service date and remaining kilometres, and calculation time. | `MaintenancePredictions`, `Vehicles` | — |
 | `GET /api/dashboard/monthly-profit` | Groups completed trips by booking month and subtracts trip expenses from freight revenue. | `Trips`, `TripExpenses` | — |
 | `GET /api/dashboard/revenue-chart` | Groups completed-trip freight revenue by booking month. | `Trips` | — |
 | `GET /api/analytics/fuel-consumption` | Sums trip distance and purchased fuel by vehicle and calculates mileage. | `Vehicles`, `Trips`, `FuelEntries` | — |
@@ -225,7 +226,7 @@ Angular's overview uses the dashboard endpoints and its Reports pages use the da
 | `GET /api/analytics/fleet-kpis` | Calculates fleet utilization, freight revenue per vehicle, average trip profit margin, and mileage from trips with recorded fuel. | `Vehicles`, `Trips`, `TripExpenses` | — |
 | `POST /api/ai/chat` | Sends the submitted JSON string to the configured chat provider and returns the generated reply. | — | — |
 
-Monthly profit, revenue chart, fuel cost, trip profitability, and fleet KPIs require `Billing.Manage`. The other dashboard and analytics endpoints require `Operations.Read`. Copilot requires `Staff.Admin`. [Dashboard queries](../src/FleetOS.Infrastructure/Repositories/DashboardRepository.cs) · [Analytics queries](../src/FleetOS.Infrastructure/Repositories/AnalyticsRepository.cs) · [Chat service](../src/FleetOS.AI/Services/AiChatService.cs)
+Monthly profit, revenue chart, fuel cost, trip profitability, and fleet KPIs require `Billing.Manage`. Maintenance predictions and Copilot require `Staff.Admin`. The other dashboard and analytics endpoints require `Operations.Read`. [Dashboard queries](../src/FleetOS.Infrastructure/Repositories/DashboardRepository.cs) · [Analytics queries](../src/FleetOS.Infrastructure/Repositories/AnalyticsRepository.cs) · [Chat service](../src/FleetOS.AI/Services/AiChatService.cs)
 
 ## Verification
 

@@ -10,6 +10,7 @@ import { load } from '../../core/load-state';
 import { column, DataRow, valueLabel } from '../../shared/records';
 import { Table } from '../../shared/table';
 import { Loading, PageHeader, readableLabel, State } from '../../shared/ui';
+import { MaintenancePredictions } from './maintenance-predictions';
 
 interface FleetSummary {
   fleet: { totalVehicles: number; availableVehicles: number; vehiclesOnTrip: number };
@@ -114,6 +115,7 @@ export class Distribution {
     HasPermission,
     Loading,
     LucideDynamicIcon,
+    MaintenancePredictions,
     PageHeader,
     RouterLink,
     State,
@@ -127,6 +129,7 @@ export class Dashboard {
   private readonly auth = inject(Authorization);
   protected readonly ops = this.auth.has(permission.read);
   protected readonly billing = this.auth.has(permission.billing);
+  protected readonly admin = permission.admin;
   protected readonly write = permission.write;
   protected readonly today = new Date();
   private readonly refresh = signal(0);

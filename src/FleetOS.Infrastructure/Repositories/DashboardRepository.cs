@@ -1,4 +1,5 @@
-﻿using FleetOS.Application.Features.Dashboard.DTOs;
+﻿using FleetOS.Application.Common.Pagination;
+using FleetOS.Application.Features.Dashboard.DTOs;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Enums;
@@ -79,4 +80,29 @@ internal sealed class DashboardRepository(FleetDbContext context) : IDashboardRe
                 Status = trip.TripStatus.ToString()
             })
             .ToListAsync(cancellationToken);
+
+    public Task<PagedResult<DashboardMaintenancePredictionDto>> ListMaintenancePredictionsAsync(
+        PagedRequest request, CancellationToken cancellationToken) =>
+        context.Vehicles.AsNoTracking()
+            .SelectMany(vehicle => vehicle.MaintenancePredictions
+                    .OrderByDescending(prediction => prediction.GeneratedAt)
+                    .ThenByDescending(prediction => prediction.Id)
+                    .Take(1),
+                (vehicle, prediction) => new DashboardMaintenancePredictionDto
+                {
+                    VehicleId = vehicle.Id,
+                    VehicleNumber = vehicle.VehicleNumber,
+                    PredictedServiceDate = prediction.PredictedServiceDate,
+                    RiskScore = prediction.RiskScore,
+                    // Older runs could flag the interval as exceeded while mileage remained.
+                    PredictionReason = prediction.EstimatedRemainingKm > 0
+                        ? prediction.PredictionReason.Replace("Service interval exceeded.", "Service due within 1,000 km.")
+                        : prediction.PredictionReason,
+                    EstimatedRemainingKm = prediction.EstimatedRemainingKm,
+                    GeneratedAt = prediction.GeneratedAt
+                })
+            .OrderByDescending(prediction => prediction.RiskScore)
+            .ThenBy(prediction => prediction.PredictedServiceDate)
+            .ThenBy(prediction => prediction.VehicleNumber)
+            .ToPageAsync(request, cancellationToken);
 }

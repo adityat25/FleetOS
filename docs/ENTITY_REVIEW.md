@@ -1,6 +1,6 @@
 # FleetOS entity and table review
 
-FleetOS maps 24 fleet entities and 8 staff and Identity entities to SQL Server. The operational tables each have a current purpose. The cleanup candidates are unused AI classes, stale or unwritten columns, and scheduled analytics tables whose output currently has no application reader. Billing and dispatch have integrity issues that can be fixed within the existing table structure.
+FleetOS maps 24 fleet entities and 8 staff and Identity entities to SQL Server. The operational tables each have a current purpose. The cleanup candidates are unused AI classes, stale or unwritten columns, and scheduled analytics tables whose output currently has no application reader. The plan gives the implementation order after the Chromium fixes. [Remaining table plan](#remaining-table-plan)
 
 The table inventory uses the physical names from a fresh SQL Server LocalDB database after applying both EF Core migration sets. The fleet tables use `dbo` in that database. [Database design](DATABASE_DESIGN.md) · [API data flow](MODULES.md#api-data-flow)
 
@@ -33,7 +33,7 @@ Each fleet table uses a GUID `Id` primary key except `TripVehicleAttachments`, w
 | `DriverScore` | `dbo.DriverScores` | `DriverId` → `Drivers` | Daily worker output. The live driver score endpoint calculates a separate score from operational data. Choose which score users need before consolidating. |
 | `FuelAnalytics` | `dbo.FuelAnalytics` | `VehicleId` → `Vehicles` | Monthly worker output keyed by vehicle, year, and month. The live fuel reports query trips and fuel purchases. Retain for historical reporting if it has a consumer. |
 | `ExpenseForecast` | `dbo.ExpenseForecasts` | `VehicleId` → `Vehicles` | Weekly generation of next-month forecasts from fuel, service, and loan installments. Retain if planning will read those results. |
-| `MaintenancePrediction` | `dbo.MaintenancePredictions` | `VehicleId` → `Vehicles` | Daily service timing and risk estimates based on mileage, service, and breakdown history. Retain if maintenance planning will read those results. |
+| `MaintenancePrediction` | `dbo.MaintenancePredictions` | `VehicleId` → `Vehicles` | Daily service timing and risk estimates based on mileage, service, and breakdown history. The Admin overview reads the latest saved estimate per vehicle. |
 
 ## Staff and Identity entities
 
@@ -63,6 +63,8 @@ These tables belong to EF Core and Hangfire. The EF migration history tables liv
 
 ## Issues reproduced on SQL Server
 
+This table records the original observations. The Chromium retest verified the payment reads and picker, invoice balances and status, allocation recreation, driver reassignment, trip start and completion odometer ownership, and driver document editing. The vehicle-level odometer and the remaining fuel and service checks are in the plan below. [Chromium retest](CHROMIUM_TEST_REPORT.md#targeted-retest-results)
+
 | Priority | Tables | Observed behavior | Proposed correction |
 | --- | --- | --- | --- |
 | High | `Payments` | Both payment list and detail failed to map `Payment.PaymentDate` from `DateOnly` to the DTO's `DateTime`. EF saved the date successfully through its own conversion. | Align the entity and response date types or configure an explicit response conversion. Test both read endpoints with saved payments. [Payment DTO](../src/FleetOS.Application/Features/Billings/DTOs/PaymentDto.cs) · [SQL mapping](../src/FleetOS.Infrastructure/Persistence/Billing/PaymentConfiguration.cs) |
@@ -77,7 +79,7 @@ These tables belong to EF Core and Hangfire. The EF migration history tables liv
 ## Additional rules to settle
 
 - **Invoice and payment numbering.** Both services generate numbers from UTC timestamps to the second. The unique indexes can reject a second invoice or payment created in that same second. Use a collision-safe numbering scheme that fits the business requirements. The invoice and EMI services also use default soft-delete filters in their existence checks while their unique trip and installment keys include deleted rows. Decide whether deletion reserves those keys or permits a replacement. [Invoice service](../src/FleetOS.Infrastructure/Services/Billings/InvoiceService.cs) · [Payment service](../src/FleetOS.Infrastructure/Services/Billings/PaymentService.cs) · [Installment service](../src/FleetOS.Infrastructure/Services/Vehicles/EMIInstallmentService.cs)
-- **Allocation concurrency.** The service checks payment and invoice balances before saving. The unique pair key covers duplicate links, while two requests for different links can read the same available balance. Protect both balances through a shared concurrency rule and test simultaneous requests. [Allocation service](../src/FleetOS.Infrastructure/Services/Billings/PaymentAllocationService.cs)
+- **Allocation concurrency coverage.** The service now uses optimistic concurrency on both invoices and payments. The integration test exercises simultaneous requests for the same pair. Add complementary tests where different links compete for the same payment or invoice balance. [Allocation service](../src/FleetOS.Infrastructure/Services/Billings/PaymentAllocationService.cs) · [Integration tests](../tests/FleetOS.API.Tests/RecordIntegrityTests.cs)
 - **Dispatch and breakdowns.** Breakdown creation checks that the optional trip exists. It accepts a vehicle outside that trip's primary vehicle and attachments. Trip completion or cancellation can also set a vehicle from `Breakdown` to `Available`. Decide which vehicle states should persist after dispatch releases the vehicle. [Breakdown service](../src/FleetOS.Infrastructure/Services/Vehicles/VehicleBreakdownService.cs) · [Trip service](../src/FleetOS.Infrastructure/Services/Trips/TripService.cs)
 - **Trip cost reporting.** Profit reports use `TripExpenses.Amount`. Fuel purchases and actual tolls are stored separately. Define whether the expense ledger receives those amounts automatically or through manual entries, and account for each cost once. [Profit query](../src/FleetOS.Infrastructure/Repositories/TripFinancialQuery.cs) · [Trip expense types](../src/FleetOS.Domain/Enums/TripExpenseTypeEnum.cs)
 - **Monthly fuel results.** The fuel worker inserts the first eligible row in the current UTC month and skips it on subsequent runs. Later trips in that month can be missing from the stored result. If the monthly table is retained, define whether it represents a fixed snapshot or a period total that updates. [Fuel analytics worker](../src/FleetOS.BackgroundJobs/Services/FuelAnalyticsService.cs)
@@ -96,10 +98,61 @@ These tables belong to EF Core and Hangfire. The EF migration history tables liv
 | `BaseEntity.IsActive` | `IsActive` on entities derived from `BaseEntity` | The fleet query filter uses `IsDeleted`. Current workflows use domain-specific statuses for availability and lifecycle. Consider retiring this flag after checking for existing inactive rows and external SQL consumers. |
 | `Vehicle.CurrentOdometer` | `dbo.Vehicles.CurrentOdometer` | Strong column-removal candidate once the history table is the agreed source and any legacy values are accounted for. |
 | Unwritten trip planning fields | `dbo.Trips.TripReferenceNo`, `MaterialName`, `PlannedStartDate`, `PlannedEndDate`, `PlannedDistanceKm`, `ExpectedTravelHours`, `ExpectedTollAmount`, `ExpectedFuelLiters` | Current trip create and update paths leave these at their defaults. `ExpectedFuelLiters` is read by the fuel worker. Wire up the fields that the planning and reporting workflows need, and review the rest for removal. |
-| Four scheduled analytics entities | `dbo.DriverScores`, `dbo.FuelAnalytics`, `dbo.ExpenseForecasts`, `dbo.MaintenancePredictions` | Registered jobs write all four. Current dashboard and report endpoints compute from operational tables, and no application reader for these results was found in the repository. Check external consumers and retention requirements before deciding whether to connect the results or retire their jobs and tables. |
+| Three scheduled analytics entities | `dbo.DriverScores`, `dbo.FuelAnalytics`, `dbo.ExpenseForecasts` | Registered jobs write these results. The driver and fuel reports calculate their results from operational tables. Check external consumers and retention requirements before deciding whether to connect the stored results or retire their jobs and tables. |
 
 [AI entities](../src/FleetOS.Domain/Entities/AI) · [Current chat service](../src/FleetOS.AI/Services/AiChatService.cs) · [Worker models](../src/FleetOS.BackgroundJobs/Models) · [Live analytics queries](../src/FleetOS.Infrastructure/Repositories/AnalyticsRepository.cs) · [Fleet query filter](../src/FleetOS.Infrastructure/Persistence/FleetDbContext.cs)
 
+## Remaining table plan
+
+This plan covers the existing FleetOS tables after the Chromium fixes and the move of Hangfire storage to `FleetOSJobsDb`. Fleet operations, Identity, and scheduled analytics results use `FleetOSDb`. Start with phases 1 and 2. The reporting and cleanup changes depend on the decisions in each phase. [Database ownership](DATABASE_DESIGN.md) · [API reads and writes](MODULES.md#api-data-flow)
+
+### 1. Enforce vehicle and trip relationships
+
+| Tables | Plan | Acceptance checks |
+| --- | --- | --- |
+| `FuelEntries`, `ServiceHistories`, `VehicleOdometerHistories` | Use the trip odometer ownership rule when creating or editing fuel and service records. Filter each odometer picker by the record's vehicle. Agree whether the fuel entry's driver represents the assigned driver or the driver who handled refuelling. Audit existing linked readings and correct confirmed mismatches. | A reading from another vehicle or a deleted reading is rejected on both writes. A matching reading and an omitted reading both work. Driver validation follows the agreed rule. |
+| `VehicleBreakdowns`, `Vehicles`, `Trips`, `TripVehicleAttachments`, `TripStatusHistories` | On create and edit, require a selected trip to contain the breakdown vehicle as its primary vehicle or an attachment. Release vehicles still marked `OnTrip` on completion or cancellation. Define how operations clears a breakdown before dispatching the vehicle again. | An unrelated trip and vehicle pair is rejected. A breakdown on an attached vehicle is accepted. Completing or cancelling the trip preserves the affected vehicle's `Breakdown` status, releases the other vehicles, and records the trip status event. |
+
+### 2. Protect finance records and reconcile trip costs
+
+| Tables | Plan | Acceptance checks |
+| --- | --- | --- |
+| `Invoices`, `Payments`, `Trips` | Generate collision-safe invoice and payment numbers with database-enforced uniqueness. Confirm the required number format and whether gaps are acceptable before choosing the generator. Agree whether a deleted draft reserves the trip's invoice slot or can be replaced by a new draft. Preserve issued references and historical rows either way. | Concurrent requests for different trips or receipts get distinct numbers. A second active invoice for the same trip returns a handled response. The deleted-draft behavior matches the agreed rule on fresh and upgraded databases. |
+| `VehicleLoans`, `EMIs` | Agree how an unpaid installment can be corrected and how a recorded payment can be reversed. Align the service existence check and the unique `(VehicleLoanId, InstallmentNumber)` rule with that workflow. Preserve paid installment history and use a handled response for a duplicate request. | Duplicate installments are rejected clearly. Correction and reversal checks protect the payment date, amount, penalty, and reference on historical installments. |
+| `PaymentAllocations`, `Invoices`, `Payments` | Verify that the current concurrency handling covers different allocation pairs competing for the same payment or invoice. | Under simultaneous requests, total allocations remain within both balances and invoice list and detail show the same amounts. |
+| `TripExpenses`, `FuelEntries`, `Trips` | Agree with Finance whether recorded fuel and actual toll should feed the trip expense ledger. Use `TripExpenses` as the proposed accounting source for profitability. If fuel or toll is posted automatically, link the entry to its source and reconcile existing manual entries before enabling the change. | The dashboard and trip profit report count each cost once. If automated posting is enabled, changing, deleting, or retrying a source update produces the correct total. |
+
+### 3. Decide which scheduled results to expose
+
+| Tables | Plan | Acceptance checks |
+| --- | --- | --- |
+| `FuelAnalytics` | Confirm whether reports need monthly history. If retained, recalculate the row for the same vehicle, year, and month when inputs change. Define the reporting timezone and whether a closed period can be refreshed. Keep fuel consumed during trips distinct from fuel purchased. | Rerunning with the same input leaves one row and the same totals. Adding an eligible trip updates that month's result if the period can be refreshed. |
+| `DriverScores` | Confirm whether operations needs a live score, a stored score, or both. If both represent the same metric, share the scoring calculation and label the stored result with its calculation date. | With a common input window and inputs, the live and stored results agree when they represent the same metric. |
+| `MaintenancePredictions` | The Admin overview shows the latest prediction per vehicle with its reason, estimated service date, estimated remaining kilometres, risk, and generation time. | Rerunning the worker refreshes the saved estimate. The Admin role can read it on the overview. |
+| `ExpenseForecasts` | Confirm whether Finance needs the projected fuel, service, and installment totals. Define which loan statuses and due dates count in the forecast period before exposing the result. | A forecast agrees with a known set of input records. Rerunning for the same vehicle and period updates the existing result. |
+
+For each result, confirm its application or external consumer and retention period before deciding whether to keep or retire the job and table. A retirement starts by stopping writes and exporting any history that must be retained.
+
+### 4. Clean up columns after the data checks
+
+| Tables or code | Plan | Acceptance checks |
+| --- | --- | --- |
+| `Vehicles.CurrentOdometer`, `VehicleOdometerHistories` | Make the latest valid dated reading the source for current mileage. Find vehicles with a legacy mileage and no usable history. Backfill only readings with a known date and source, and review ambiguous records before any column removal. | Current mileage agrees with the latest valid history. The upgrade preserves legacy mileage and historical reading IDs. |
+| `Trips` planning columns | Check for existing values and confirm which planning fields users need. Settle the `ExpectedFuelLiters` dependency with the fuel analytics decision before changing it. Add API and form support for the fields that are kept. | Kept fields round-trip through trip create, edit, and detail. Each column considered for removal has a documented data and dependency check. |
+| `IsActive` columns | Check deployed data for inactive, non-deleted rows and check reports, integrations, and external SQL consumers. If eligible for removal, migrate the meaning of those rows to the appropriate lifecycle status before dropping the flag. | The migration preserves record visibility and lifecycle behavior for active, inactive, and deleted data. |
+| Unmapped AI and worker types, `PaymentStatusEnum` | Confirm references and planned use. Remove unused code in a code-only change. | The solution builds and the existing endpoints and jobs still pass their relevant checks. |
+
+### Tables to retain
+
+Keep `Customers`, `Routes`, `Drivers`, and `VehicleDocuments` as their current operational records. Retain `DriverAssignments`, `DriverDocuments`, `TripVehicleAttachments`, and `TripStatusHistories` for their existing workflows and history. Keep the `auth` tables and migration histories under EF Core and Identity ownership, and the `HangFire` tables under Hangfire ownership in `FleetOSJobsDb`. [Table inventory](#fleet-entities) · [API flows](MODULES.md#api-data-flow)
+
+### Delivery and verification
+
+1. Audit affected rows read-only before changing rules or constraints. Record which existing records can be corrected automatically and which need review.
+2. Add focused SQL Server integration tests for the written rules. Where the UI changes, rerun the associated create, edit, or report workflows in Chromium.
+3. For schema changes, test the migration on a fresh database and on a copy containing representative historical and soft-deleted records. Verify that IDs, links, and financial totals are preserved.
+4. Update the API read and write table, the database design, and the Chromium report as each batch is verified.
+
 ## Verification
 
-All four existing API integration tests passed. In an isolated SQL Server LocalDB database, all 32 mapped tables matched their EF Core primary keys and all 41 foreign key column mappings. Names and nullability matched for all 423 mapped columns. The reproduced issues used the registered FleetOS services against this database.
+At the time of the original review, four API integration tests passed. In an isolated SQL Server LocalDB database, all 32 mapped tables matched their EF Core primary keys and all 41 foreign key column mappings. Names and nullability matched for all 423 mapped columns. The reproduced issues used the registered FleetOS services against this database. [Chromium report](CHROMIUM_TEST_REPORT.md)

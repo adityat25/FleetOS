@@ -95,6 +95,8 @@ public sealed class AuthenticationTests
 
             Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/api/trips")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/hangfire/")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await admin.GetAsync("/api/dashboard/maintenance-predictions")).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await admin.PostAsJsonAsync("/api/auth/login", new { email = adminEmail, password })).StatusCode);
 
@@ -121,6 +123,8 @@ public sealed class AuthenticationTests
             Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/invoices")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/staff")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/hangfire/")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await viewer.GetAsync("/api/dashboard/maintenance-predictions")).StatusCode);
             using var forbidden = await SendAsync(viewer, HttpMethod.Post, "/api/customers", new { });
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync("/api/invoices")).StatusCode);

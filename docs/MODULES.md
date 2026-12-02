@@ -44,7 +44,7 @@ flowchart TB
     Worker -->|Reads fleet data and writes results| Persistence
 ```
 
-Services depend on repository interfaces and a scoped unit of work. EF Core implementations use the same fleet context for related changes in a request or job. The API initializes the `fleet-copilot` collection in Qdrant at startup. The current chat handler sends the submitted prompt directly to the chat provider.
+Services depend on repository interfaces and a scoped unit of work. EF Core implementations use the same fleet context for related changes in a request or job. The chat handler sends prompts directly to the configured chat provider. Vector operations initialize the `fleet-copilot` collection on demand through the Qdrant gRPC endpoint, which defaults to `localhost:6334`.
 
 | Project | Responsibility |
 | --- | --- |
@@ -82,6 +82,16 @@ dotnet run --project src/FleetOS.API --launch-profile https
 
 The bootstrap command applies the Identity migrations and creates the first administrator only. Clear the bootstrap password from your secret configuration after the account is created. The Development profile applies both SQL Server migration sets at startup. For a deployed environment, apply `FleetDbContext` and `FleetIdentityDbContext` migrations before starting the API.
 
+#### Local development seed
+
+Run this command from the solution root to seed the local development database.
+
+```powershell
+dotnet run --project src/FleetOS.API --launch-profile https -- --seed-dev-admin
+```
+
+Sign in with username `admin` and password `password`. The seed applies the Identity migrations, creates `admin@fleetos.local` with a hashed password, and assigns the Admin role. Repeated runs preserve the seeded account and password. The seeded account can sign in only in the Development environment.
+
 ### Session settings
 
 Set these options under `Auth:Session` in the API configuration. Use environment variable names like `Auth__Session__RefreshUrl` to override a deployment.
@@ -102,7 +112,7 @@ Apply the `AddStaffSessions` Identity migration and set `Auth__Session__SigningK
 ### Browser requests
 
 1. Request `GET /api/auth/csrf` over HTTPS. Keep the response cookie and send the returned `token` in the `X-CSRF-TOKEN` header for login, refresh, password setup, and logout. Cookie-authenticated API writes also require the header.
-2. Send `POST /api/auth/login` with `email` and `password`. A successful response is `200 OK` with `accessToken`, `expiresAt`, `sessionId`, and `activityRefreshAfterSeconds`. Sign-in sets both the refresh cookie and an Identity application cookie used for browser access to Hangfire. Use `GET /api/auth/me` with the bearer token to read the current GUID, role, and permissions.
+2. Send `POST /api/auth/login` with `password` and either `email` or `username`. A successful response is `200 OK` with `accessToken`, `expiresAt`, `sessionId`, and `activityRefreshAfterSeconds`. Sign-in sets both the refresh cookie and an Identity application cookie used for browser access to Hangfire. Use `GET /api/auth/me` with the bearer token to read the current GUID, role, and permissions.
 3. To renew, fetch a fresh CSRF token and POST to the returned `refreshUrl` with cookies enabled. Send the current `sessionId` to keep renewal tied to the same login. On page reload the browser cookie can restore the session. Reusing a rotated refresh token revokes the session. `POST /api/auth/logout` revokes its tokens and clears the cookies.
 4. As Admin, use `GET /api/staff/roles` to obtain role GUIDs. Send `POST /api/staff/invitations` with `email` and `roleId`. Give the returned `userId` and one-time `token` to the intended staff member through a private channel. They send both values and their chosen `password` to `POST /api/auth/set-password`.
 5. Use `PUT /api/staff/{id}` with `roleId` and `isEnabled` to manage access. `POST /api/staff/{id}/password-setup` issues a fresh one-time token for an enabled account. Password setup tokens expire after 24 hours. Role changes, disabling an account, and password resets invalidate the affected sessions.
@@ -147,17 +157,17 @@ For the resource paths below, `GET` on the collection lists records and `POST` c
 | `/api/drivers` and `/{id}` | Manages driver profiles and availability. | `Drivers` | `Drivers` |
 | `/api/customers` and `/{id}` | Manages customer profiles, contact details, and billing settings. | `Customers` | `Customers` |
 | `/api/routes` and `/{id}` | Manages reusable routes with origin, destination, distance, and estimates. | `Routes` | `Routes` |
-| `/api/driverassignments` and `/{id}` | Pairs a driver with a powered vehicle. A `PUT` with `releasedDate` ends the current pairing. | `DriverAssignments`, `Drivers`, `Vehicles` | `DriverAssignments` |
+| `/api/driverassignments` and `/{id}` | Pairs a driver with a powered vehicle. Ending or soft-deleting a current pairing frees both for reassignment. | `DriverAssignments`, `Drivers`, `Vehicles` | `DriverAssignments` |
 | `/api/driverdocuments` and `/{id}` | Tracks licence and credential metadata for a driver. | `DriverDocuments`, `Drivers` | `DriverDocuments` |
 | `/api/vehicledocuments` and `/{id}` | Tracks registration, permit, insurance, and other document metadata for a vehicle. | `VehicleDocuments`, `Vehicles` | `VehicleDocuments` |
-| `/api/vehicleodometers` and `/{id}` | Records and edits dated odometer readings. Create and update compare the submitted value with the latest applicable history record. | `VehicleOdometerHistories`, `Vehicles` | `VehicleOdometerHistories` |
+| `/api/vehicleodometers` and `/{id}` | Records and edits dated odometer readings. The list can filter by `vehicleId`. Create and update compare the submitted value with the latest applicable history record. | `VehicleOdometerHistories`, `Vehicles` | `VehicleOdometerHistories` |
 | `GET /api/trips` | Lists trips with customer, driver, and primary vehicle details. | `Trips`, `Customers`, `Drivers`, `Vehicles` | — |
 | `GET /api/trips/{id}` | Loads trip details, route, attached vehicles, status history, and related operational and billing records used by the detail query. | List tables plus `Routes`, `TripVehicleAttachments`, `TripStatusHistories`, `FuelEntries`, `TripExpenses`, `Invoices` | — |
 | `POST /api/trips` | Creates a planned trip with a driver, primary vehicle, and optional trailers or containers. | `Customers`, `Drivers`, `Vehicles` | `Trips`, `TripStatusHistories`, `TripVehicleAttachments` when supplied. |
 | `PUT /api/trips/{id}` | Updates a planned trip and replaces its attachments when supplied. | `Trips`, `TripVehicleAttachments`, `Customers`, `Drivers`, `Vehicles` | `Trips`, `TripVehicleAttachments` when the selection changes. |
 | `DELETE /api/trips/{id}` | Soft-deletes a planned trip. | `Trips` | `Trips` |
-| `POST /api/trips/{id}/start` | Moves a planned trip to `InTransit` and marks the driver and selected vehicles `OnTrip`. It can link an existing start odometer reading. | `Trips`, `TripVehicleAttachments`, `Vehicles`, `Drivers` | `Trips`, `Vehicles`, `Drivers`, `TripStatusHistories` |
-| `POST /api/trips/{id}/complete` | Completes an in-transit trip, records actual distance, hours, tolls, and applicable fuel, and releases assigned resources. It can link an existing end odometer reading. | `Trips`, `TripVehicleAttachments`, `Vehicles`, `Drivers` | `Trips`, `Vehicles`, `Drivers` when the driver's status changes, `TripStatusHistories` |
+| `POST /api/trips/{id}/start` | Moves a planned trip to `InTransit` and marks the driver and selected vehicles `OnTrip`. An optional start odometer reading must belong to the primary vehicle. | `Trips`, `TripVehicleAttachments`, `Vehicles`, `Drivers`, `VehicleOdometerHistories` when a reading is supplied | `Trips`, `Vehicles`, `Drivers`, `TripStatusHistories` |
+| `POST /api/trips/{id}/complete` | Records actual distance, hours, tolls, and applicable fuel, and releases assigned resources. An optional end odometer reading must belong to the primary vehicle. | `Trips`, `TripVehicleAttachments`, `Vehicles`, `Drivers`, `VehicleOdometerHistories` when a reading is supplied | `Trips`, `Vehicles`, `Drivers` when the driver's status changes, `TripStatusHistories` |
 | `POST /api/trips/{id}/cancel` | Cancels a planned or in-transit trip and releases resources if it was in transit. | `Trips`, `TripVehicleAttachments`. In-transit cancellation also reads `Vehicles` and `Drivers`. | `Trips`, `TripStatusHistories`. In-transit cancellation also updates `Vehicles` and any driver released. |
 | `POST /api/trips/{id}/advance` | Adds to the trip's `AdvanceAmount` and recalculates `BalanceAmount`. | `Trips` | `Trips` |
 | `/api/fuelentries` and `/{id}`, plus `GET /api/fuelentries/trip/{tripId}` | Lists or records fuel purchases. Creation requires the trip's fuel-using primary vehicle. A fuel entry can reference an existing odometer reading. | `FuelEntries`, `Trips`, `Vehicles`, `Drivers` | `FuelEntries` |
@@ -174,11 +184,11 @@ These endpoints use `Billing.Manage`. The same collection and `/{id}` convention
 | Endpoint | What it does | Reads | Writes |
 | --- | --- | --- | --- |
 | `/api/invoices` and `/{id}` | Creates a draft invoice for a completed trip and copies its customer ID. Detail shows allocation totals. Updates are allowed before the invoice reaches `Paid`, and deletion applies to drafts. | `Invoices`, `Trips`, `Customers`, `PaymentAllocations` | `Invoices` |
-| `/api/payments` and `/{id}` | Records payments from customers. Detail shows allocations and the available balance. Updates and deletion require a payment without allocations. | `Payments`, `Customers`, `PaymentAllocations` | `Payments` |
+| `/api/payments` and `/{id}` | Records customer payments. List and detail show the allocated and remaining amounts. Updates and deletion require a payment without active allocations. | `Payments`, `Customers`, `PaymentAllocations` | `Payments` |
 | `GET /api/paymentallocations` and `GET /api/paymentallocations/{id}` | Lists allocations and identifies the linked payment and invoice. | `PaymentAllocations`, `Payments`, `Invoices` | — |
-| `POST /api/paymentallocations` | Applies part or all of a payment to an invoice after checking customer ownership and available balances. Triggers invoice payment status recalculation. | `Payments`, `Invoices`, `PaymentAllocations` | `PaymentAllocations`, `Invoices` |
+| `POST /api/paymentallocations` | Applies part or all of a payment to an invoice after checking customer ownership and available balances. Recalculates invoice status and updates the payment audit fields. | `Payments`, `Invoices`, `PaymentAllocations` | `PaymentAllocations`, `Invoices`, `Payments` |
 | `PUT /api/paymentallocations/{id}` | Returns a validation error because allocations are immutable. | — | — |
-| `DELETE /api/paymentallocations/{id}` | Soft-deletes an allocation and triggers invoice payment status recalculation. | `PaymentAllocations`, `Invoices` | `PaymentAllocations`, `Invoices` |
+| `DELETE /api/paymentallocations/{id}` | Soft-deletes an allocation and recalculates invoice status from the remaining active allocations. The same payment and invoice pair can be used again. | `PaymentAllocations`, `Invoices`, `Payments` | `PaymentAllocations`, `Invoices`, `Payments` |
 | `/api/vehicleloans` and `/{id}`, plus `POST /api/vehicleloans/{id}/change-status` | Manages vehicle loan terms and lifecycle status. | `VehicleLoans`, `Vehicles` | `VehicleLoans` |
 | `GET /api/emiinstallments`, `GET /api/emiinstallments/{id}`, `POST /api/emiinstallments`, `POST /api/emiinstallments/{id}/mark-paid`, `DELETE /api/emiinstallments/{id}` | Lists, creates, and soft-deletes loan installments. `mark-paid` records the repayment details and status on the installment. | `EMIs`, `VehicleLoans` | `EMIs` |
 | `GET /api/billing-lookups/{resource}` | Returns paginated IDs and labels for `customers`, `vehicles`, `trips`, or `completed-trips`. | `Customers`, `Vehicles`, or `Trips` according to the selected resource. | — |

@@ -12,7 +12,7 @@ namespace FleetOS.API.Authentication;
 
 public sealed class StaffSessions(
     FleetIdentityDbContext db, StaffAccounts accounts, StaffSessionSettings settings,
-    IDataProtectionProvider protection, TimeProvider clock)
+    IDataProtectionProvider protection, TimeProvider clock, IWebHostEnvironment environment)
 {
     internal const string SessionClaim = "sid";
     private const string RefreshCookie = "__Host-FleetOS-Refresh";
@@ -137,6 +137,7 @@ public sealed class StaffSessions(
     private IQueryable<StaffSession> Active(DateTimeOffset now) => db.StaffSessions.AsNoTracking()
         .Where(session => session.IdleExpiresAt > now && session.AbsoluteExpiresAt > now &&
             session.StaffUser.IsEnabled && session.StaffUser.EmailConfirmed &&
+            (environment.IsDevelopment() || session.StaffUserId != StaffAccounts.DevelopmentAdminId) &&
             session.SecurityStamp == session.StaffUser.SecurityStamp);
 
     private string CreateRefreshToken(Guid id) =>

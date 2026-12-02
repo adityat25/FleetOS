@@ -80,28 +80,28 @@
             </div>
           } @else {
             <div class="field">
-              <label for="email"
-                >Work email <span class="required" aria-hidden="true">*</span></label
+              <label for="identifier"
+                >Username or email <span class="required" aria-hidden="true">*</span></label
               >
               <input
                 class="control"
-                id="email"
-                type="email"
+                id="identifier"
                 autocomplete="username"
-                formControlName="email"
+                autocapitalize="none"
+                spellcheck="false"
+                formControlName="identifier"
                 required
-                placeholder="you@company.com"
                 [attr.aria-invalid]="
-                  loginForm.controls.email.touched && loginForm.controls.email.invalid
+                  loginForm.controls.identifier.touched && loginForm.controls.identifier.invalid
                 "
                 [attr.aria-describedby]="
-                  loginForm.controls.email.touched && loginForm.controls.email.invalid
-                    ? 'email-error'
+                  loginForm.controls.identifier.touched && loginForm.controls.identifier.invalid
+                    ? 'identifier-error'
                     : null
                 "
               />
-              @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
-                <span id="email-error" class="field-error">Enter a valid email address.</span>
+              @if (loginForm.controls.identifier.touched && loginForm.controls.identifier.invalid) {
+                <span id="identifier-error" class="field-error">Enter a username or email address.</span>
               }
             </div>
           }

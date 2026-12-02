@@ -1,6 +1,6 @@
 # FleetOS database design
 
-FleetOS uses SQL Server for fleet records, staff identity, and the Hangfire job store. [Project overview](MODULES.md) · [API data flow](MODULES.md#api-data-flow)
+FleetOS uses SQL Server for fleet records, staff identity, and the Hangfire job store. [Project overview](MODULES.md) · [API data flow](MODULES.md#api-data-flow) · [Entity and table review](ENTITY_REVIEW.md)
 
 | SQL area | Owner | Data |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ The diagrams use physical table and column names and show selected fields. `PK` 
 | Vehicle loan | `VehicleLoans` | `VehicleId` references `Vehicles.Id`. |
 | Trip attachment | `TripVehicleAttachments` | `VehicleId` references `Vehicles.Id`. `VehicleNumber` stores the identifier at selection time. |
 
-Back up the database before rollout. Apply the `FleetDbContext` migrations through `RenameVehicleSchema` before starting the updated API and background worker. Rolling back `RenameVehicleSchema` restores the previous identifiers. Rolling back `GeneralizeFleetVehicles` also requires that all records fit the previous schema.
+Back up the database before rollout. Apply the `FleetDbContext` migrations through `FixAllocationAndAssignmentIntegrity` before starting the updated API and background worker. Rolling back `RenameVehicleSchema` restores the previous identifiers. Rolling back `GeneralizeFleetVehicles` also requires that all records fit the previous schema.
 
 ## Trips and their lifecycle
 
@@ -135,7 +135,7 @@ erDiagram
     }
 ```
 
-`Vehicles.CurrentOdometer` holds the vehicle-level value. The odometer API saves dated readings in `VehicleOdometerHistories`. Trip start and completion save optional references to those readings in `Trips`, and a fuel purchase can save a reference in `FuelEntries.VehicleOdometerHistoryId`. Each fuel entry also holds its trip, primary vehicle, and driver IDs. Trip completion can save a fuel total in `Trips.ActualFuelLiters` for vehicles that use recorded fuel.
+`Vehicles.CurrentOdometer` holds the vehicle-level value. The odometer API saves dated readings in `VehicleOdometerHistories`. Trip start and completion can link to a reading for the trip's primary vehicle. A fuel purchase can save a reference in `FuelEntries.VehicleOdometerHistoryId`. Each fuel entry also holds its trip, primary vehicle, and driver IDs. Trip completion can save a fuel total in `Trips.ActualFuelLiters` for vehicles that use recorded fuel.
 
 ## Driver assignments and documents
 
@@ -173,7 +173,7 @@ erDiagram
     }
 ```
 
-`DriverAssignments` records the history of driver–vehicle pairings. Filtered unique indexes enforce at most one row with `IsCurrent = 1` per driver and per vehicle. Trips store their driver and vehicle directly.
+`DriverAssignments` records the history of driver–vehicle pairings. Filtered unique indexes enforce at most one current, non-deleted row per driver and per vehicle. Soft deletion frees both for a new assignment. Trips store their driver and vehicle directly.
 
 ## Maintenance and breakdowns
 
@@ -252,7 +252,9 @@ erDiagram
 
 The invoice API creates a draft for a completed trip and takes the customer ID from the trip. The unique `Invoices.TripId` key allows at most one invoice row per trip. A payment belongs to the customer and can be split across that customer's invoices. For example, one payment of 1,000 can be allocated as 600 to one invoice and 400 to another.
 
-Each allocation joins one payment and one invoice. The database permits one row per `(PaymentId, InvoiceId)` pair, including soft-deleted rows. The allocation service checks that both records belong to the same customer and that the amount fits the available payment balance and the invoice's outstanding amount. The service recalculates invoice payment status when an allocation is created or soft-deleted.
+Each allocation joins one payment and one invoice. The database permits one active row per `(PaymentId, InvoiceId)` pair. Soft-deleted allocations retain their history and allow a replacement for the same pair. The allocation service checks customer ownership and available balances. Creating or deleting an allocation updates the payment audit fields and recalculates invoice status from all active allocations.
+
+`FixAllocationAndAssignmentIntegrity` updates the filtered unique indexes and reconciles existing invoice statuses against their allocation history. Rollback requires data that fits the previous uniqueness rules. [Integrity migration](../src/FleetOS.Infrastructure/Migrations/20261202025829_FixAllocationAndAssignmentIntegrity.cs)
 
 ## Vehicle loans and installments
 

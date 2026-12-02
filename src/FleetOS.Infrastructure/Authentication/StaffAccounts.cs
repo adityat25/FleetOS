@@ -22,6 +22,8 @@ public sealed class StaffAccounts(
     UserManager<StaffUser> users,
     RoleManager<IdentityRole<Guid>> roles)
 {
+    public static readonly Guid DevelopmentAdminId = new("cbca3bb9-65aa-4b02-8d83-50e2be9e4ada");
+
     public Task<List<StaffRole>> ListRolesAsync(CancellationToken cancellationToken) =>
         db.Roles.OrderBy(role => role.Name)
             .Select(role => new StaffRole(role.Id, role.Name!))
@@ -145,6 +147,31 @@ public sealed class StaffAccounts(
 
         var user = NewUser(email, confirmed: true);
         var result = await users.CreateAsync(user, password);
+        if (result.Succeeded)
+            result = await users.AddToRoleAsync(user, FleetRoles.Admin);
+        if (result.Succeeded)
+            await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<IdentityResult> SeedDevelopmentAdminAsync(CancellationToken cancellationToken)
+    {
+        const string username = "admin";
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var existing = await users.FindByNameAsync(username);
+        if (existing is not null)
+        {
+            if (existing.Id == DevelopmentAdminId && existing.IsEnabled && await users.IsInRoleAsync(existing, FleetRoles.Admin))
+                return IdentityResult.Success;
+
+            return Failure("DevelopmentAdminUnavailable", "The username 'admin' already belongs to an account that cannot be seeded.");
+        }
+
+        var user = NewUser("admin@fleetos.local", confirmed: true);
+        user.Id = DevelopmentAdminId;
+        user.UserName = username;
+        user.PasswordHash = users.PasswordHasher.HashPassword(user, "password");
+        var result = await users.CreateAsync(user);
         if (result.Succeeded)
             result = await users.AddToRoleAsync(user, FleetRoles.Admin);
         if (result.Succeeded)

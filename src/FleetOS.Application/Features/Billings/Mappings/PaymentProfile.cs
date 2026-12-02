@@ -16,6 +16,8 @@ public sealed class PaymentProfile
                 d => d.CustomerName,
                 opt => opt.MapFrom(
                     s => s.Customer.CustomerName))
+            .ForMember(d => d.PaymentDate,
+                opt => opt.MapFrom(s => s.PaymentDate.ToDateTime(TimeOnly.MinValue)))
             .ForMember(
                 d => d.AllocatedAmount,
                 opt => opt.MapFrom(

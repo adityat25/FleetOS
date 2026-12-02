@@ -108,14 +108,12 @@ export class SessionService {
     ));
   }
 
-  login(email: string, password: string): Observable<void> {
+  login(identifier: string, password: string): Observable<void> {
     this.reset();
     const generation = this.generation;
-    return this.postAuth<AccessToken>(
-      '/api/auth/login',
-      { email: email.trim(), password },
-      generation,
-    ).pipe(
+    const name = identifier.trim();
+    const credentials = name.includes('@') ? { email: name, password } : { username: name, password };
+    return this.postAuth<AccessToken>('/api/auth/login', credentials, generation).pipe(
       tap((result) => this.saveToken(result, generation)),
       switchMap(() => this.restore()),
       map((status) => {

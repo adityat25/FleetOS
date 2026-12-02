@@ -18,6 +18,7 @@ public sealed class TripService(
     IVehicleRepository vehicles,
     IRepository<Driver> drivers,
     IRepository<TripStatusHistory> history,
+    IRepository<VehicleOdometerHistory> odometers,
     ITripRepository trips,
     IUnitOfWork unitOfWork,
     IMapper mapper) : ITripService
@@ -105,6 +106,8 @@ public sealed class TripService(
             return Result.Failure("Trip not found.");
         if (trip.TripStatus != TripStatusEnum.Planned)
             return Result.Failure("Only planned trips can be started.");
+        if (!await IsOdometerForVehicleAsync(request.StartOdometerHistoryId, trip.VehicleId, ct))
+            return Result.Failure("Choose a start odometer reading for the trip's primary vehicle.");
 
         var selection = await SelectVehiclesAsync(trip.VehicleId, AttachmentIds(trip), true, true, ct);
         if (!selection.Success)
@@ -127,6 +130,8 @@ public sealed class TripService(
             return Result.Failure("Trip not found.");
         if (trip.TripStatus != TripStatusEnum.InTransit)
             return Result.Failure("Trip is not in progress.");
+        if (!await IsOdometerForVehicleAsync(request.EndOdometerHistoryId, trip.VehicleId, ct))
+            return Result.Failure("Choose an end odometer reading for the trip's primary vehicle.");
 
         var selection = await SelectVehiclesAsync(trip.VehicleId, AttachmentIds(trip), true, false, ct);
         if (!selection.Success)
@@ -218,6 +223,11 @@ public sealed class TripService(
     }
 
     private static Guid[] AttachmentIds(Trip trip) => trip.VehicleAttachments.Select(attachment => attachment.VehicleId).ToArray();
+
+    private Task<bool> IsOdometerForVehicleAsync(Guid? odometerId, Guid vehicleId, CancellationToken ct) =>
+        odometerId is { } id
+            ? odometers.ExistsAsync(reading => reading.Id == id && reading.VehicleId == vehicleId, ct)
+            : Task.FromResult(true);
 
     private static void SetVehicleStatus(TripFleet fleet, VehicleStatusEnum status)
     {

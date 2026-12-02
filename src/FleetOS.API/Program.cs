@@ -1,11 +1,11 @@
 using FleetOS.AI.DependencyInjection;
-using FleetOS.AI.Interfaces;
 using FleetOS.API.Authentication;
 using FleetOS.Application.Authentication;
 using FleetOS.Infrastructure.Authentication;
 using FleetOS.Infrastructure.DependencyInjection;
 using FleetOS.Infrastructure.Persistence;
 using Hangfire;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.API;
@@ -16,10 +16,12 @@ public class Program
         string[] args)
     {
         const string bootstrapCommand = "--bootstrap-admin";
+        const string seedCommand = "--seed-dev-admin";
         var bootstrapAdmin = args.Contains(bootstrapCommand, StringComparer.Ordinal);
+        var seedAdmin = args.Contains(seedCommand, StringComparer.Ordinal);
         var builder =
             WebApplication
-                .CreateBuilder(args.Where(argument => argument != bootstrapCommand).ToArray());
+                .CreateBuilder(args.Where(argument => argument != bootstrapCommand && argument != seedCommand).ToArray());
 
         builder.Services
             .AddControllersWithViews();
@@ -51,6 +53,18 @@ public class Program
         var app =
             builder.Build();
 
+        if (seedAdmin)
+        {
+            if (!app.Environment.IsDevelopment())
+            {
+                Console.Error.WriteLine("The development administrator seed requires the Development environment.");
+                return 1;
+            }
+
+            return await ProvisionAdministratorAsync(app, accounts => accounts.SeedDevelopmentAdminAsync(CancellationToken.None),
+                "FleetOS development administrator seed completed.");
+        }
+
         _ = app.Services.GetRequiredService<StaffSessionSettings>();
 
         if (bootstrapAdmin)
@@ -70,12 +84,6 @@ public class Program
 
             app.UseSwagger();
             app.UseSwaggerUI();
-        }
-
-        using (var scope = app.Services.CreateScope())
-        {
-            var qdrant = scope.ServiceProvider.GetRequiredService<IQdrantService>();
-            await qdrant.CreateCollectionsAsync();
         }
 
         app.UseHttpsRedirection();
@@ -125,10 +133,17 @@ public class Program
             return 1;
         }
 
+        return await ProvisionAdministratorAsync(app,
+            accounts => accounts.BootstrapAdminAsync(email, password, CancellationToken.None),
+            "FleetOS administrator created.");
+    }
+
+    private static async Task<int> ProvisionAdministratorAsync(
+        WebApplication app, Func<StaffAccounts, Task<IdentityResult>> provision, string successMessage)
+    {
         await using var scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>().Database.MigrateAsync();
-        var result = await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
-            .BootstrapAdminAsync(email, password, CancellationToken.None);
+        var result = await provision(scope.ServiceProvider.GetRequiredService<StaffAccounts>());
         if (!result.Succeeded)
         {
             foreach (var error in result.Errors)
@@ -136,7 +151,7 @@ public class Program
             return 1;
         }
 
-        Console.WriteLine("FleetOS administrator created.");
+        Console.WriteLine(successMessage);
         return 0;
     }
 }

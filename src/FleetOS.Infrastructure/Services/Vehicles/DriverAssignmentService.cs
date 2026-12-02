@@ -8,6 +8,8 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Vehicles;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services;
 
@@ -97,7 +99,14 @@ public class DriverAssignmentService
 
         await _driverAssignmentRepository.AddAsync(assignment, cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Result<Guid>.Failure("The driver or vehicle already has an active assignment.");
+        }
 
         return Result<Guid>.Ok(
             assignment.Id,

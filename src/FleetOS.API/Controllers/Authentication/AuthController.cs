@@ -22,6 +22,7 @@ public sealed class AuthController(
     StaffAccounts accounts,
     StaffSessions sessions,
     StaffSessionSettings settings,
+    IWebHostEnvironment environment,
     IAuthorizationService authorization) : ControllerBase
 {
     private static readonly string[] Permissions =
@@ -40,8 +41,13 @@ public sealed class AuthController(
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var user = await users.FindByEmailAsync(request.Email.Trim());
-        if (user is null || !user.IsEnabled)
+        var email = request.Email?.Trim();
+        var username = request.Username?.Trim();
+        if (string.IsNullOrEmpty(email) == string.IsNullOrEmpty(username))
+            return BadRequest(new { errors = new[] { "Enter either an email address or a username." } });
+
+        var user = string.IsNullOrEmpty(username) ? await users.FindByEmailAsync(email!) : await users.FindByNameAsync(username);
+        if (user is null || !user.IsEnabled || (user.Id == StaffAccounts.DevelopmentAdminId && !environment.IsDevelopment()))
             return Unauthorized();
 
         var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
@@ -106,7 +112,8 @@ public sealed class AuthController(
     }
 
     public sealed record LoginRequest(
-        [Required, EmailAddress, StringLength(254)] string Email,
+        [EmailAddress, StringLength(254)] string? Email,
+        [StringLength(254)] string? Username,
         [Required, StringLength(128)] string Password);
 
     public sealed record RefreshRequest(Guid? SessionId);

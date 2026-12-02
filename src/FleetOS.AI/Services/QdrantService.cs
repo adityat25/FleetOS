@@ -1,4 +1,6 @@
-﻿using FleetOS.AI.Interfaces;
+﻿using FleetOS.AI.Constants;
+using FleetOS.AI.Interfaces;
+using Grpc.Core;
 using Qdrant.Client;
 using Qdrant.Client.Grpc;
 
@@ -19,19 +21,24 @@ public class QdrantService
     public async Task
         CreateCollectionsAsync()
     {
-        if (!await _client
-                .CollectionExistsAsync(
-                    "fleet-copilot"))
+        if (await _client.CollectionExistsAsync(CollectionNames.FleetCopilot))
+            return;
+
+        try
         {
             await _client
                 .CreateCollectionAsync(
-                    "fleet-copilot",
+                    CollectionNames.FleetCopilot,
                     new VectorParams
                     {
                         Size = 1536,
                         Distance =
                             Distance.Cosine
                     });
+        }
+        catch (RpcException error) when (error.StatusCode == StatusCode.AlreadyExists)
+        {
+            // A concurrent request created the collection after the existence check.
         }
     }
 
@@ -41,6 +48,9 @@ public class QdrantService
         float[] embedding,
         Dictionary<string, object> payload)
     {
+        if (collection == CollectionNames.FleetCopilot)
+            await CreateCollectionsAsync();
+
         var point =
             new PointStruct
             {
@@ -69,6 +79,9 @@ public class QdrantService
             float[] embedding,
             int limit = 5)
     {
+        if (collection == CollectionNames.FleetCopilot)
+            await CreateCollectionsAsync();
+
         var result =
             await _client.SearchAsync(
                 collection,

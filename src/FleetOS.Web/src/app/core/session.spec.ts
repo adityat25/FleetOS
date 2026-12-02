@@ -84,6 +84,15 @@ describe('FleetOS session', () => {
     expect(session.user()).toBeNull();
   });
 
+  it('sends a username when the sign-in identifier is not an email', () => {
+    session.login(' admin ', 'password').subscribe();
+    flushCsrf('anonymous-csrf');
+    const login = http.expectOne('/api/auth/login');
+    expect(login.request.body).toEqual({ username: 'admin', password: 'password' });
+    login.flush(token);
+    http.expectOne('/api/auth/me').flush(viewer);
+  });
+
   it('redirects once if concurrent API requests cannot refresh an expired session', () => {
     session.restore().subscribe();
     flushRestore();

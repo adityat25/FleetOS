@@ -8,6 +8,8 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Enums;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Billings;
 
@@ -79,6 +81,9 @@ public sealed class PaymentAllocationService
                     "Cancelled invoice cannot receive payments.");
         }
 
+        if (invoice.PaymentAllocations.Any(x => !x.IsDeleted && x.PaymentId == payment.Id))
+            return Result<Guid>.Failure("This payment already has an active allocation to the invoice.");
+
         if (request.AllocatedAmount <=
             0)
         {
@@ -115,8 +120,20 @@ public sealed class PaymentAllocationService
         await _paymentAllocationRepository.AddAsync(allocation, cancellationToken);
 
         invoice.RecalculatePaymentStatus();
+        payment.SetUpdated();
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<Guid>.Failure("The payment or invoice changed. Reload and try again.");
+        }
+        catch (DbUpdateException error) when (error.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return Result<Guid>.Failure("This payment already has an active allocation to the invoice.");
+        }
 
         return Result<Guid>
             .Ok(
@@ -216,14 +233,18 @@ public sealed class PaymentAllocationService
                         EntityNames.PaymentAllocation));
         }
 
-        allocation
-    .SoftDelete();
+        allocation.SoftDelete();
+        allocation.Invoice.RecalculatePaymentStatus();
+        allocation.Payment.SetUpdated();
 
-        allocation
-            .Invoice
-            .RecalculatePaymentStatus();
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure("The payment or invoice changed. Reload and try again.");
+        }
 
         return Result.Ok(
             MessageHelper.Deleted(

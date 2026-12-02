@@ -19,6 +19,51 @@ namespace FleetOS.API.Tests;
 public sealed class AuthenticationTests
 {
     [Fact]
+    public async Task DevelopmentAdminSeedCanBeRunTwiceAndSignsInByUsername()
+    {
+        await using var factory = new AuthApiFactory();
+        try
+        {
+            using var client = factory.CreateHttpsClient();
+            string? originalHash;
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                var result = await accounts.SeedDevelopmentAdminAsync(CancellationToken.None);
+                Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
+
+                var db = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
+                var user = await db.Users.SingleAsync();
+                Assert.Equal("admin", user.UserName);
+                originalHash = user.PasswordHash;
+                Assert.NotNull(originalHash);
+                Assert.NotEqual("password", originalHash);
+            }
+
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                Assert.True((await accounts.SeedDevelopmentAdminAsync(CancellationToken.None)).Succeeded);
+                var db = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
+                Assert.Equal(originalHash, (await db.Users.SingleAsync()).PasswordHash);
+            }
+
+            const string password = "password";
+            using var login = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "admin", password });
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            var access = await ReadJsonAsync(login);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", access.GetProperty("accessToken").GetString());
+            var userInfo = await ReadJsonAsync(await client.GetAsync("/api/auth/me"));
+            Assert.Equal(FleetRoles.Admin, userInfo.GetProperty("role").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/staff")).StatusCode);
+        }
+        finally
+        {
+            await factory.DeleteTestDatabaseAsync();
+        }
+    }
+
+    [Fact]
     public async Task StaffCookiesEnforceRolesCsrfAndAccountRevocation()
     {
         await using var factory = new AuthApiFactory();
@@ -243,7 +288,8 @@ public sealed class AuthenticationTests
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IQdrantService>();
-                services.AddSingleton<IQdrantService, NoOpQdrant>();
+                services.AddScoped<IQdrantService>(_ =>
+                    throw new InvalidOperationException("Fleet and authentication endpoints must work without Qdrant."));
                 if (clock is not null)
                 {
                     services.RemoveAll<TimeProvider>();
@@ -268,16 +314,5 @@ public sealed class AuthenticationTests
 
         public FleetDbContext CreateFleetContext() =>
             new(new DbContextOptionsBuilder<FleetDbContext>().UseSqlServer(connection).Options);
-    }
-
-    private sealed class NoOpQdrant : IQdrantService
-    {
-        public Task CreateCollectionsAsync() => Task.CompletedTask;
-
-        public Task StoreAsync(string collection, Guid id, float[] embedding, Dictionary<string, object> payload) =>
-            throw new NotSupportedException();
-
-        public Task<List<string>> SearchAsync(string collection, float[] embedding, int limit = 5) =>
-            throw new NotSupportedException();
     }
 }

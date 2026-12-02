@@ -52,7 +52,7 @@ export interface Field {
 export interface RecordAction {
   label: string;
   path: string;
-  fields: readonly Field[];
+  fields: readonly Field[] | ((record: DataRow) => readonly Field[]);
   applies?: (record: DataRow) => boolean;
 }
 

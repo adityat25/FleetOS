@@ -67,6 +67,12 @@ export class RecordDetail {
   );
   protected readonly canReadExpenses = computed(() => this.auth.has(permission.billing));
   protected readonly dialog = signal<RecordAction | 'delete' | null>(null);
+  protected readonly actionFields = computed(() => {
+    const action = this.dialog();
+    const state = this.state();
+    if (!action || action === 'delete' || state?.state !== 'ready') return [];
+    return typeof action.fields === 'function' ? action.fields(state.data) : action.fields;
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly missingRecord = missingRecord;

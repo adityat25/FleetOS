@@ -76,8 +76,17 @@ const route = reference(
   { resource: 'routes', labelKey: 'routeCode', labelFromRecord: 'routeCode' },
   false,
 );
-const odometer = (key: string, label = 'Odometer record') =>
-  reference(key, label, { resource: 'odometers', labelKey: 'odometerReading' }, false);
+const odometer = (key: string, label = 'Odometer record', vehicleId?: string) =>
+  reference(
+    key,
+    label,
+    {
+      resource: 'odometers',
+      labelKey: 'odometerReading',
+      params: vehicleId ? { vehicleId } : undefined,
+    },
+    false,
+  );
 
 const journeyFields = [
   customer,
@@ -172,18 +181,18 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
         label: 'Start trip',
         path: 'start',
         applies: (row) => row['tripStatus'] === 1,
-        fields: [
+        fields: (row) => [
           datetime('actualStartDate', 'Start time'),
-          odometer('startOdometerHistoryId', 'Start odometer record'),
+          odometer('startOdometerHistoryId', 'Start odometer record', String(row['vehicleId'])),
         ],
       },
       {
         label: 'Complete trip',
         path: 'complete',
         applies: (row) => row['tripStatus'] === 2,
-        fields: [
+        fields: (row) => [
           datetime('actualEndDate', 'End time'),
-          odometer('endOdometerHistoryId', 'End odometer record'),
+          odometer('endOdometerHistoryId', 'End odometer record', String(row['vehicleId'])),
           number('actualDistanceKm', 'Distance travelled (km)'),
           number('actualFuelLiters', 'Fuel used (L)', {
             required: false,

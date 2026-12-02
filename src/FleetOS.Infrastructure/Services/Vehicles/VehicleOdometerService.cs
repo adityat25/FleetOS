@@ -84,7 +84,7 @@ public sealed class VehicleOdometerService
             PagedResult<
                 VehicleOdometerDto>>>
         GetAllAsync(
-            PagedRequest request,
+            VehicleOdometerQuery request,
             CancellationToken cancellationToken)
     {
         var page = await _vehicleOdometerHistoryRepository.GetPageAsync(request, cancellationToken);

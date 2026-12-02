@@ -10,6 +10,7 @@ using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services;
 
@@ -158,7 +159,7 @@ public sealed class InvoiceService
             CancellationToken cancellationToken)
     {
         var invoice =
-            await _invoiceRepository.GetByIdAsync(id, cancellationToken);
+            await _invoiceRepository.GetWithAllocationsAsync(id, cancellationToken);
 
         if (invoice is null)
         {
@@ -174,17 +175,17 @@ public sealed class InvoiceService
                 "Paid invoice cannot be modified.");
         }
 
+        if (request.FreightAmount < 0 || request.GSTAmount < 0 ||
+            request.FreightAmount + request.GSTAmount < invoice.PaidAmount)
+            return Result.Failure("The invoice amounts must be nonnegative and cover the amount already paid.");
+
         invoice.Update(
             request.DueDate,
             request.FreightAmount,
             request.GSTAmount,
             request.Remarks);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            MessageHelper.Updated(
-                EntityNames.Invoice));
+        return await SaveAsync(MessageHelper.Updated(EntityNames.Invoice), cancellationToken);
     }
 
     public async Task<Result>
@@ -193,7 +194,7 @@ public sealed class InvoiceService
             CancellationToken cancellationToken)
     {
         var invoice =
-            await _invoiceRepository.GetByIdAsync(id, cancellationToken);
+            await _invoiceRepository.GetWithAllocationsAsync(id, cancellationToken);
 
         if (invoice is null)
         {
@@ -202,8 +203,7 @@ public sealed class InvoiceService
                     EntityNames.Invoice));
         }
 
-        if (invoice.Status !=
-            InvoiceStatusEnum.Draft)
+        if (invoice.Status != InvoiceStatusEnum.Draft || invoice.PaidAmount > 0)
         {
             return Result.Failure(
                 "Only draft invoices can be deleted.");
@@ -211,10 +211,19 @@ public sealed class InvoiceService
 
         invoice.SoftDelete();
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await SaveAsync(MessageHelper.Deleted(EntityNames.Invoice), cancellationToken);
+    }
 
-        return Result.Ok(
-            MessageHelper.Deleted(
-                EntityNames.Invoice));
+    private async Task<Result> SaveAsync(string message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Ok(message);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure("The invoice changed. Reload and try again.");
+        }
     }
 }

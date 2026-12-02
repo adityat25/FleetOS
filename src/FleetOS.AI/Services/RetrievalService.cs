@@ -1,4 +1,5 @@
-﻿using FleetOS.AI.Interfaces;
+﻿using FleetOS.AI.Constants;
+using FleetOS.AI.Interfaces;
 
 namespace FleetOS.AI.Services;
 
@@ -36,7 +37,7 @@ public class RetrievalService
 
         return await _qdrantService
             .SearchAsync(
-                "fleet-copilot",
+                CollectionNames.FleetCopilot,
                 embedding);
     }
 }

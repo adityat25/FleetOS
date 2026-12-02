@@ -149,7 +149,7 @@
     } @else {
       <app-modal [title]="action.label" [busy]="busy()" (dismissed)="close()">
         <app-record-form
-          [fields]="action.fields"
+          [fields]="actionFields()"
           [record]="row"
           [busy]="busy()"
           [error]="error()"

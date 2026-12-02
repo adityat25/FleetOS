@@ -1,7 +1,6 @@
 ﻿using FleetOS.Application.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using FleetOS.API.Common;
-using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.VehicleOdometers.DTOs;
 using FleetOS.Application.Features.Vehicles.Interfaces;
 using Microsoft.AspNetCore.Mvc;
@@ -29,7 +28,7 @@ public sealed class
     public async Task<IActionResult>
         GetAll(
             [FromQuery]
-            PagedRequest request,
+            VehicleOdometerQuery request,
             CancellationToken cancellationToken)
     {
         return HandleResponse(

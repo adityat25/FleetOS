@@ -1,4 +1,5 @@
 using FleetOS.Application.Common.Pagination;
+using FleetOS.Application.Features.VehicleOdometers.DTOs;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Infrastructure.Persistence;
@@ -16,13 +17,19 @@ internal sealed class VehicleOdometerHistoryRepository(FleetDbContext context)
             .FirstOrDefaultAsync(cancellationToken);
 
     public Task<PagedResult<VehicleOdometerHistory>> GetPageAsync(
-        PagedRequest request,
-        CancellationToken cancellationToken) =>
-        Entities
-            .AsNoTracking()
+        VehicleOdometerQuery request,
+        CancellationToken cancellationToken)
+    {
+        var query = Entities.AsNoTracking();
+        if (request.VehicleId is { } vehicleId)
+            query = query.Where(x => x.VehicleId == vehicleId);
+
+        return query
             .Include(x => x.Vehicle)
             .OrderByDescending(x => x.ReadingDate)
+            .ThenBy(x => x.Id)
             .ToPageAsync(request, cancellationToken);
+    }
 
     public Task<VehicleOdometerHistory?> GetDetailsAsync(Guid id, CancellationToken cancellationToken) =>
         Entities

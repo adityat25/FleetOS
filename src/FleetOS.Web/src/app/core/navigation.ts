@@ -209,7 +209,8 @@ export const resourceLinks = resourceGroups.flatMap((group) =>
 export const operationsOrBilling: AccessRule = {
   anyPermission: [permission.read, permission.billing],
 };
-export const adminAccess: AccessRule = { anyPermission: [permission.admin], roles: ['Admin'] };
+export const adminAccess: AccessRule = { anyPermission: [permission.admin] };
+export const copilotAccess: AccessRule = { anyPermission: [permission.copilot] };
 export const navSections = [
   {
     title: 'Workspace',
@@ -218,7 +219,7 @@ export const navSections = [
         title: 'Overview',
         icon: 'layout-dashboard',
         path: '/overview',
-        access: operationsOrBilling,
+        access: {},
       },
       ...resourceGroups.filter((group) => group.key !== 'billing').map(groupItem),
     ],
@@ -239,7 +240,8 @@ export const navSections = [
     title: 'Administration',
     items: [
       { title: 'Staff access', icon: 'shield', path: '/staff', access: adminAccess },
-      { title: 'Fleet Copilot', icon: 'sparkles', path: '/copilot', access: adminAccess },
+      { title: 'Role access', icon: 'settings', path: '/role-access', access: adminAccess },
+      { title: 'Fleet Copilot', icon: 'sparkles', path: '/copilot', access: copilotAccess },
     ],
   },
 ];

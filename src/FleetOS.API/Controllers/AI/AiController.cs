@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.AI;
 
-[Authorize(Policy = FleetPermissions.Admin)]
+[Authorize(Policy = FleetPermissions.Copilot)]
 public class AIController : BaseController
 {
     private readonly IChatService _chatService;

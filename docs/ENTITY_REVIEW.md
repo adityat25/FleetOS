@@ -1,6 +1,6 @@
 # FleetOS entity and table review
 
-FleetOS maps 24 fleet entities and 8 staff and Identity entities to SQL Server. The operational tables each have a current purpose. The cleanup candidates are unused AI classes, stale or unwritten columns, and scheduled analytics tables whose output currently has no application reader. The plan gives the implementation order after the Chromium fixes. [Remaining table plan](#remaining-table-plan)
+FleetOS maps 24 fleet entities and 9 staff and Identity entities to SQL Server. The operational tables each have a current purpose. The cleanup candidates are unused AI classes, stale or unwritten columns, and scheduled analytics tables whose output currently has no application reader. The plan gives the implementation order after the Chromium fixes. [Remaining table plan](#remaining-table-plan)
 
 The table inventory uses the physical names from a fresh SQL Server LocalDB database after applying both EF Core migration sets. The fleet tables use `dbo` in that database. [Database design](DATABASE_DESIGN.md) · [API data flow](MODULES.md#api-data-flow)
 
@@ -40,7 +40,8 @@ Each fleet table uses a GUID `Id` primary key except `TripVehicleAttachments`, w
 | Entity | SQL table | Keys and links | Purpose and assessment |
 | --- | --- | --- | --- |
 | `StaffUser` | `auth.AspNetUsers` | `Id`, unique normalized email | Staff sign-in, password hash, security stamp, lockout, and enabled state. Keep it. |
-| `IdentityRole<Guid>` | `auth.AspNetRoles` | `Id`, unique normalized name | Defines Admin, Operations, Finance, and Viewer. Keep it. |
+| `IdentityRole<Guid>` | `auth.AspNetRoles` | `Id`, unique normalized name | Defines Super Admin, Admin, Operations, Finance, and Viewer. Keep it. |
+| `StaffRoleAccess` | `auth.StaffRoleAccess` | `RoleId` → `AspNetRoles`, row version | Stores configurable permission flags for Admin, Operations, Finance, and Viewer. |
 | `IdentityUserRole<Guid>` | `auth.AspNetUserRoles` | `(UserId, RoleId)` → `AspNetUsers` and `AspNetRoles`, unique `UserId` | Enforces one role per staff account. Keep it. |
 | `StaffSession` | `auth.StaffSessions` | `Id`, `StaffUserId` → `AspNetUsers` | Holds refresh token hash, security stamp, and expiry deadlines. Used for rotation and revocation. Keep it. |
 | `IdentityUserClaim<Guid>` | `auth.AspNetUserClaims` | SQL `Id`, `UserId` → `AspNetUsers` | Identity store for account-specific claims. Keep the framework mapping. |
@@ -128,7 +129,7 @@ This plan covers the existing FleetOS tables after the Chromium fixes and the mo
 | --- | --- | --- |
 | `FuelAnalytics` | Confirm whether reports need monthly history. If retained, recalculate the row for the same vehicle, year, and month when inputs change. Define the reporting timezone and whether a closed period can be refreshed. Keep fuel consumed during trips distinct from fuel purchased. | Rerunning with the same input leaves one row and the same totals. Adding an eligible trip updates that month's result if the period can be refreshed. |
 | `DriverScores` | Confirm whether operations needs a live score, a stored score, or both. If both represent the same metric, share the scoring calculation and label the stored result with its calculation date. | With a common input window and inputs, the live and stored results agree when they represent the same metric. |
-| `MaintenancePredictions` | The Admin overview shows the latest prediction per vehicle with its reason, estimated service date, estimated remaining kilometres, risk, and generation time. | Rerunning the worker refreshes the saved estimate. The Admin role can read it on the overview. |
+| `MaintenancePredictions` | The overview shows the latest prediction per vehicle with its reason, estimated service date, estimated remaining kilometres, risk, and generation time. | Rerunning the worker refreshes the saved estimate. Users with `Maintenance.Predictions` can read it on the overview. |
 | `ExpenseForecasts` | Confirm whether Finance needs the projected fuel, service, and installment totals. Define which loan statuses and due dates count in the forecast period before exposing the result. | A forecast agrees with a known set of input records. Rerunning for the same vehicle and period updates the existing result. |
 
 For each result, confirm its application or external consumer and retention period before deciding whether to keep or retire the job and table. A retirement starts by stopping writes and exporting any history that must be retained.

@@ -16,7 +16,7 @@ import { Authorization } from '../core/access';
 import { readError } from '../core/api';
 import { navSections, ResourceLink, resourceGroups, resourceLinks } from '../core/navigation';
 import { SessionService } from '../core/session';
-import { Brand, Notifications } from '../shared/ui';
+import { Brand, Notifications, readableLabel } from '../shared/ui';
 
 @Component({
   selector: 'app-shell',
@@ -26,6 +26,7 @@ import { Brand, Notifications } from '../shared/ui';
 })
 export class Shell {
   protected readonly session = inject(SessionService);
+  protected readonly roleLabel = readableLabel;
   private readonly router = inject(Router);
   private readonly authorization = inject(Authorization);
   private readonly notifications = inject(Notifications);

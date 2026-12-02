@@ -16,12 +16,19 @@ public class Program
         string[] args)
     {
         const string bootstrapCommand = "--bootstrap-admin";
+        const string bootstrapSuperAdminCommand = "--bootstrap-super-admin";
         const string seedCommand = "--seed-dev-admin";
-        var bootstrapAdmin = args.Contains(bootstrapCommand, StringComparer.Ordinal);
-        var seedAdmin = args.Contains(seedCommand, StringComparer.Ordinal);
+        var provisioning = args.Where(argument => argument is bootstrapCommand or bootstrapSuperAdminCommand or seedCommand).ToArray();
+        if (provisioning.Length > 1)
+        {
+            Console.Error.WriteLine("Use one administrator provisioning command at a time.");
+            return 1;
+        }
+
+        var command = provisioning.SingleOrDefault();
         var builder =
             WebApplication
-                .CreateBuilder(args.Where(argument => argument != bootstrapCommand && argument != seedCommand).ToArray());
+                .CreateBuilder(args.Where(argument => argument != command).ToArray());
 
         builder.Services
             .AddControllersWithViews();
@@ -54,7 +61,7 @@ public class Program
         var app =
             builder.Build();
 
-        if (seedAdmin)
+        if (command == seedCommand)
         {
             if (!app.Environment.IsDevelopment())
             {
@@ -68,8 +75,8 @@ public class Program
 
         _ = app.Services.GetRequiredService<StaffSessionSettings>();
 
-        if (bootstrapAdmin)
-            return await BootstrapAdministratorAsync(app);
+        if (command is bootstrapCommand or bootstrapSuperAdminCommand)
+            return await BootstrapAdministratorAsync(app, command == bootstrapSuperAdminCommand);
 
         if (app.Environment.IsDevelopment())
         {
@@ -95,7 +102,7 @@ public class Program
 
         app.MapControllers();
         app.MapHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] })
-            .RequireAuthorization(FleetPermissions.Admin);
+            .RequireAuthorization(FleetPermissions.BackgroundJobs);
 
         app.MapFallback(async context =>
         {
@@ -119,13 +126,14 @@ public class Program
         return 0;
     }
 
-    private static async Task<int> BootstrapAdministratorAsync(WebApplication app)
+    private static async Task<int> BootstrapAdministratorAsync(WebApplication app, bool superAdmin)
     {
-        var email = app.Configuration["Auth:BootstrapAdmin:Email"]?.Trim();
-        var password = app.Configuration["Auth:BootstrapAdmin:Password"];
+        var setting = superAdmin ? "Auth:BootstrapSuperAdmin" : "Auth:BootstrapAdmin";
+        var email = app.Configuration[$"{setting}:Email"]?.Trim();
+        var password = app.Configuration[$"{setting}:Password"];
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
         {
-            Console.Error.WriteLine("Set Auth:BootstrapAdmin:Email and Auth:BootstrapAdmin:Password before bootstrapping.");
+            Console.Error.WriteLine($"Set {setting}:Email and {setting}:Password before bootstrapping.");
             return 1;
         }
         if (password.Length > 128)
@@ -135,8 +143,10 @@ public class Program
         }
 
         return await ProvisionAdministratorAsync(app,
-            accounts => accounts.BootstrapAdminAsync(email, password, CancellationToken.None),
-            "FleetOS administrator created.");
+            accounts => superAdmin
+                ? accounts.BootstrapSuperAdminAsync(email, password, CancellationToken.None)
+                : accounts.BootstrapAdminAsync(email, password, CancellationToken.None),
+            superAdmin ? "FleetOS Super Admin created." : "FleetOS administrator created.");
     }
 
     private static async Task<int> ProvisionAdministratorAsync(

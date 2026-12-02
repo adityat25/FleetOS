@@ -62,7 +62,6 @@ interface Exchange {
         </div>
       </form>
     </section>
-    <p class="small muted top-gap"><a href="/hangfire/">Open background jobs</a></p>
   `,
 })
 export class Copilot {

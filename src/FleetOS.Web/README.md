@@ -45,7 +45,7 @@ The publish target copies `dist/fleetos-web/browser` into the API's published `w
 - The API owns sign-in and role enforcement. Angular sends an in-memory JWT with protected API requests. It restores through the configured refresh URL and reads roles from `/api/auth/me`. Cookie-based authentication requests include the ASP.NET antiforgery request token. The refresh and antiforgery cookies are HTTP-only. Staff password setup and recovery use a one-time code issued by an administrator. See [session configuration](../../docs/MODULES.md#session-settings).
 - Record lists use API pagination. The Vehicles register searches and filters by type across all pages. Search and filters on other record lists operate on the current page. Report search covers the returned report. Vehicle and billing reference pickers use API search.
 - Document screens manage metadata and document locations. The API accepts a location string for each document. Monetary values are displayed in INR, following the fleet model's Indian tax and payment fields.
-- Copilot requires the API's configured chat provider. Staff access and the background-jobs dashboard require the Admin role.
+- Copilot requires the API's configured chat provider. Admin and Super Admin can manage staff and permissions from the Administration menu. [Role access and Super Admin setup](../../docs/MODULES.md#staff-authentication)
 
 ## Sign-in artwork
 

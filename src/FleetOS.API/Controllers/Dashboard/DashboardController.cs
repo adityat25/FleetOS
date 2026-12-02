@@ -92,7 +92,7 @@ public sealed class DashboardController
                     cancellationToken));
     }
 
-    [Authorize(Policy = FleetPermissions.Admin)]
+    [Authorize(Policy = FleetPermissions.MaintenancePredictions)]
     [HttpGet("maintenance-predictions")]
     public async Task<IActionResult> MaintenancePredictions(
         [FromQuery] PagedRequest request, CancellationToken cancellationToken) =>

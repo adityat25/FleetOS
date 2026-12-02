@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/session';
-import { PageHeader } from '../../shared/ui';
+import { PageHeader, readableLabel } from '../../shared/ui';
 
 @Component({
   selector: 'app-account',
@@ -23,7 +23,7 @@ import { PageHeader } from '../../shared/ui';
             </div>
             <div>
               <dt>Role</dt>
-              <dd>{{ account.role }}</dd>
+              <dd>{{ roleLabel(account.role) }}</dd>
             </div>
           </dl>
         </section>
@@ -44,4 +44,5 @@ import { PageHeader } from '../../shared/ui';
 })
 export class Account {
   protected readonly session = inject(SessionService);
+  protected readonly roleLabel = readableLabel;
 }

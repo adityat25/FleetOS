@@ -9,11 +9,12 @@ import {
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { LucideDynamicIcon } from '@lucide/angular';
 import { finalize, forkJoin, Observable, switchMap } from 'rxjs';
+import { Authorization } from '../../core/access';
 import { Api, ApiError, readError } from '../../core/api';
 import { load } from '../../core/load-state';
 import { column as c, DataRow } from '../../shared/records';
 import { Table } from '../../shared/table';
-import { Loading, Modal, Notifications, PageHeader, State } from '../../shared/ui';
+import { Loading, Modal, Notifications, PageHeader, readableLabel, State } from '../../shared/ui';
 import { field, flag, select } from '../records/catalog-types';
 import { RecordForm, RecordPayload } from '../records/record-form';
 
@@ -45,6 +46,8 @@ type Dialog =
 })
 export class Staff {
   private readonly api = inject(Api);
+  private readonly auth = inject(Authorization);
+  protected readonly canManageSuperAdmins = computed(() => this.auth.allows({ roles: ['SuperAdmin'] }));
   private readonly destroy = inject(DestroyRef);
   private readonly notifications = inject(Notifications);
   private readonly refresh = signal(0);
@@ -66,7 +69,7 @@ export class Staff {
   );
   protected readonly columns = [
     c('email', 'Staff email'),
-    c('role'),
+    c('roleLabel', 'Role'),
     c('accountStatus', 'Account', 'badge'),
     c('confirmation', 'Password setup', 'badge'),
   ];
@@ -75,6 +78,7 @@ export class Staff {
     return state?.state === 'ready'
       ? state.data.staff.map((row) => ({
           ...row,
+          roleLabel: readableLabel(row.role),
           accountStatus: row.isEnabled ? 'Enabled' : 'Disabled',
           confirmation: row.emailConfirmed ? 'Confirmed' : 'Pending',
         }))
@@ -85,7 +89,7 @@ export class Staff {
     const roles = state?.state === 'ready' ? state.data.roles : [];
     const role = select(
       'roleId',
-      roles.map((item) => ({ value: item.id, label: item.name })),
+      roles.map((item) => ({ value: item.id, label: readableLabel(item.name) })),
       'Role',
     );
     return this.dialog()?.mode === 'invite'

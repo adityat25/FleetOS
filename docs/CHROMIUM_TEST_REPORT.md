@@ -78,3 +78,9 @@ Chromium `143.0.7499.4` connected to the published API with an isolated fleet da
 ## Admin maintenance predictions follow-up
 
 Chromium `143.0.7499.4` verified the Admin overview on the published app with isolated fleet and jobs databases. The panel showed its empty state before a Hangfire run. After the run, it showed a vehicle with missing service history and another with 500 km remaining before service, with their estimated dates, risk scores, and vehicle links. A vehicle without odometer readings had no prediction. The panel recovered from an injected HTTP 500 and fit a 390 px viewport. A Viewer saw the regular overview, made no prediction request, and received HTTP 403 when calling the endpoint directly. [Dashboard API flow](MODULES.md#dashboard-reports-and-copilot)
+
+## Super Admin and Role access follow-up
+
+Chromium `143.0.7499.4` verified the published app with isolated SQL Server databases. An Admin opened **Role access** and confirmed the Super Admin profile was read-only. A Viewer initially received HTTP 403 from Payments. The Admin granted billing, and the Viewer's existing session could open Payments. The billing navigation appeared after refresh. Removing operational costs also removed billing and restored HTTP 403. The screen fit a 390 px viewport.
+
+The Super Admin was created with the bootstrap command and accessed the overview, maintenance predictions, Hangfire, and Role access. The API tests also verified stale permission edits, protected Super Admin accounts, and permission changes with an already-issued JWT. [First Super Admin setup](MODULES.md#first-super-admin)

@@ -25,7 +25,7 @@ dotnet --version
 | Dashboard and analytics | Fleet and driver status, recent trips, fuel consumption and cost, operational KPIs, trip profitability, and monthly financial reports |
 | Background jobs | Daily fuel analytics, driver scores, and maintenance predictions, plus weekly expense forecasts |
 | Staff access | Invite-only accounts, JWT access and rotating refresh cookies, password setup and recovery, role policies, and audit stamping on fleet records |
-| AI Copilot | Admin-only chat through a configured OpenAI-compatible provider. An embedding and Qdrant retrieval service is also available in the AI project |
+| AI Copilot | Permission-controlled chat through a configured OpenAI-compatible provider. An embedding and Qdrant retrieval service is also available in the AI project |
 
 ## Application architecture
 
@@ -72,16 +72,22 @@ For deployment, set `ConnectionStrings__HangfireConnection` in both processes to
 
 ## Staff authentication
 
-FleetOS uses ASP.NET Core Identity for staff accounts. Angular keeps short-lived JWT access tokens in memory and sends them as `Authorization: Bearer <accessToken>` to the same-origin API. The browser stores the rotating refresh token in a secure, HTTP-only, same-site cookie. Staff accounts have one of four roles and use GUIDs for user and role IDs.
+FleetOS uses ASP.NET Core Identity for staff accounts. Angular keeps short-lived JWT access tokens in memory and sends them as `Authorization: Bearer <accessToken>` to the same-origin API. The browser stores the rotating refresh token in a secure, HTTP-only, same-site cookie. Staff accounts have one of five roles and use GUIDs for user and role IDs.
 
-| Policy | Roles | Access |
+| Policy | Default roles | Access |
 | --- | --- | --- |
-| `Staff.Admin` | Admin | Staff administration, AI chat, and Hangfire |
-| `Operations.Read` | Admin, Operations, Viewer | Read fleet and dispatch records, operational dashboard data, and operational reports |
-| `Operations.Write` | Admin, Operations | Manage vehicles, drivers, assignments, routes, customers, trips, fuel, and maintenance records |
-| `Billing.Manage` | Admin, Finance | Manage invoices, payments, allocations, trip expenses, vehicle loans, and installments. Read financial reports and billing lookup lists |
+| `Staff.Admin` | Super Admin, Admin | Manage staff accounts and role permissions |
+| `Operations.Read` | Super Admin, Admin, Operations, Viewer | Read fleet and dispatch records, operational dashboard data, and operational reports |
+| `Operations.Write` | Super Admin, Admin, Operations | Manage vehicles, drivers, assignments, routes, customers, trips, fuel, and maintenance records |
+| `Operations.Costs` | Super Admin, Admin, Operations, Finance | Include fields marked `OperationalCost` in shared API responses |
+| `Billing.Manage` | Super Admin, Admin, Finance | Manage invoices, payments, allocations, trip expenses, vehicle loans, and installments. Read financial reports and billing lookup lists |
+| `Maintenance.Predictions` | Super Admin, Admin | View saved maintenance predictions on the overview |
+| `Copilot.Use` | Super Admin, Admin | Open Fleet Copilot and send questions |
+| `Jobs.Manage` | Super Admin, Admin | Open Hangfire and manage background jobs |
 
-Shared responses omit fields marked `OperationalCost` for Viewer accounts. Finance uses dedicated billing lookup routes for vehicle, trip, and customer pickers. [Authorization policies](../src/FleetOS.API/Authentication/WebAuthenticationExtensions.cs)
+Open **Administration > Role access** as Admin or Super Admin to manage permissions for Admin, Operations, Finance, and Viewer. Changes apply to everyone assigned to the role. The API enforces saved changes on the next authorized request. Angular picks up the revised permissions when the session refreshes or the page reloads. The overview stays available to signed-in staff and shows the sections they can use. [Authorization policies](../src/FleetOS.API/Authentication/WebAuthenticationExtensions.cs)
+
+Super Admin always has every permission. Admin and Super Admin always have `Staff.Admin`, so changes to module access preserve access to the role editor. Only a Super Admin can assign the Super Admin role, edit a Super Admin account, or issue its password setup code. The API protects the last enabled Super Admin from being disabled or demoted.
 
 ### First administrator
 
@@ -94,6 +100,16 @@ dotnet run --project src/FleetOS.API --launch-profile https
 ```
 
 The bootstrap command applies the Identity migrations and creates the first administrator only. Clear the bootstrap password from your secret configuration after the account is created. The Development profile applies both SQL Server migration sets at startup. For a deployed environment, apply `FleetDbContext` and `FleetIdentityDbContext` migrations before starting the API.
+
+#### First Super Admin
+
+Set `Auth__BootstrapSuperAdmin__Email` and `Auth__BootstrapSuperAdmin__Password` through the deployment's secret configuration or the corresponding `Auth:BootstrapSuperAdmin` settings in local user secrets. Use a separate staff email and a password that satisfies the same Identity rules. Run the command from the solution root.
+
+```powershell
+dotnet run --project src/FleetOS.API --launch-profile https -- --bootstrap-super-admin
+```
+
+The command applies the Identity migrations and creates the first Super Admin. Clear the bootstrap password afterwards. Apply `AddSuperAdminAndRoleAccess` before starting the updated API in production. The migration adds the role and seeds existing roles with their previous access. [Role and permission tables](DATABASE_DESIGN.md#staff-accounts-roles-and-sessions)
 
 #### Local development seed
 
@@ -125,12 +141,12 @@ Apply the `AddStaffSessions` Identity migration and set `Auth__Session__SigningK
 ### Browser requests
 
 1. Request `GET /api/auth/csrf` over HTTPS. Keep the response cookie and send the returned `token` in the `X-CSRF-TOKEN` header for login, refresh, password setup, and logout. Cookie-authenticated API writes also require the header.
-2. Send `POST /api/auth/login` with `password` and either `email` or `username`. A successful response is `200 OK` with `accessToken`, `expiresAt`, `sessionId`, and `activityRefreshAfterSeconds`. Sign-in sets both the refresh cookie and an Identity application cookie used for browser access to Hangfire. Use `GET /api/auth/me` with the bearer token to read the current GUID, role, and permissions.
+2. Send `POST /api/auth/login` with `password` and either `email` or `username`. A successful response is `200 OK` with `accessToken`, `expiresAt`, `sessionId`, `activityRefreshAfterSeconds`, and `permissions`. Sign-in sets both the refresh cookie and an Identity application cookie used for browser access to Hangfire. Use `GET /api/auth/me` with the bearer token to read the current GUID, role, and permissions.
 3. To renew, fetch a fresh CSRF token and POST to the returned `refreshUrl` with cookies enabled. Send the current `sessionId` to keep renewal tied to the same login. On page reload the browser cookie can restore the session. Reusing a rotated refresh token revokes the session. `POST /api/auth/logout` revokes its tokens and clears the cookies.
 4. As Admin, use `GET /api/staff/roles` to obtain role GUIDs. Send `POST /api/staff/invitations` with `email` and `roleId`. Give the returned `userId` and one-time `token` to the intended staff member through a private channel. They send both values and their chosen `password` to `POST /api/auth/set-password`.
 5. Use `PUT /api/staff/{id}` with `roleId` and `isEnabled` to manage access. `POST /api/staff/{id}/password-setup` issues a fresh one-time token for an enabled account. Password setup tokens expire after 24 hours. Role changes, disabling an account, and password resets invalidate the affected sessions.
 
-The Admin role can open `/hangfire/` on the API's HTTPS origin to see the worker and its jobs. [Background jobs setup](#background-jobs-setup)
+Users with `Jobs.Manage` can open `/hangfire/` from the overview. [Background jobs setup](#background-jobs-setup)
 
 ## Mixed fleet
 
@@ -144,21 +160,23 @@ The Angular client sends requests to ASP.NET Core controllers. Fleet controllers
 
 ### Staff and sessions
 
-Bearer tokens and session-backed Identity cookies are checked against `auth.StaffSessions` and `auth.AspNetUsers`. With activity extension enabled, authenticated requests to protected endpoints can update the idle deadline. The fleet, reporting, and Copilot tables below show the data accessed by each handler.
+Bearer tokens and session-backed Identity cookies are checked against `auth.StaffSessions` and `auth.AspNetUsers`. Standard role permissions are loaded from `auth.StaffRoleAccess` for authorization. With activity extension enabled, authenticated requests to protected endpoints can update the idle deadline. The fleet, reporting, and Copilot tables below show the data accessed by each handler.
 
 | Endpoint | What it does | Reads | Writes |
 | --- | --- | --- | --- |
 | `GET /api/auth/csrf` | Returns an antiforgery token and the configured refresh URL. Sets the antiforgery cookie. | — | — |
-| `POST /api/auth/login` | Checks credentials and account status, starts a staff session, and returns a JWT and session cookies. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles`, `auth.AspNetUserClaims`, `auth.AspNetRoleClaims`, `auth.StaffSessions` | `auth.AspNetUsers` for lockout counters when needed. `auth.StaffSessions` for the new session and session cleanup. |
-| `POST /api/auth/refresh` by default | Uses the refresh cookie to renew the JWT and rotate the refresh token. Reuse of a rotated token revokes the active session. | `auth.StaffSessions`, `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | `auth.StaffSessions` for the new hash, updated idle deadline when enabled, or replay revocation. |
-| `GET /api/auth/me` | Returns the signed-in staff ID, email, role, and permissions. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | — |
+| `POST /api/auth/login` | Checks credentials and account status, starts a staff session, and returns a JWT, session cookies, and current permissions. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles`, `auth.AspNetUserClaims`, `auth.AspNetRoleClaims`, `auth.StaffSessions`, `auth.StaffRoleAccess` | `auth.AspNetUsers` for lockout counters when needed. `auth.StaffSessions` for the new session and session cleanup. |
+| `POST /api/auth/refresh` by default | Uses the refresh cookie to renew the JWT, return current permissions, and rotate the refresh token. Reuse of a rotated token revokes the active session. | `auth.StaffSessions`, `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles`, `auth.StaffRoleAccess` | `auth.StaffSessions` for the new hash, updated idle deadline when enabled, or replay revocation. |
+| `GET /api/auth/me` | Returns the signed-in staff ID, email, role, and permissions. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles`, `auth.StaffRoleAccess` | — |
 | `POST /api/auth/set-password` | Redeems a setup or recovery token, confirms the email, and resets password and lockout state. | `auth.AspNetUsers` | `auth.AspNetUsers` including the password hash and security stamp. |
 | `POST /api/auth/logout` | Revokes the current session and clears authentication cookies. | — | `auth.StaffSessions` deletes the matching row when a session ID is available. |
 | `GET /api/staff` | Lists staff accounts with their role and enabled and confirmation status. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | — |
-| `GET /api/staff/roles` | Lists role IDs and names for the staff form. | `auth.AspNetRoles` | — |
+| `GET /api/staff/roles` | Lists the role IDs and names the caller can assign in the staff form. | `auth.AspNetRoles` | — |
 | `POST /api/staff/invitations` | Creates an unconfirmed staff account, assigns a role, and returns a password setup token. | `auth.AspNetRoles`, `auth.AspNetUsers` | `auth.AspNetUsers`, `auth.AspNetUserRoles` |
 | `PUT /api/staff/{id}` | Updates the role or enabled state. A security stamp change invalidates existing sessions. | `auth.AspNetUsers`, `auth.AspNetUserRoles`, `auth.AspNetRoles` | `auth.AspNetUsers` and `auth.AspNetUserRoles` when the role changes. |
 | `POST /api/staff/{id}/password-setup` | Updates the enabled account's security stamp and returns a fresh setup token. | `auth.AspNetUsers` | `auth.AspNetUsers` |
+| `GET /api/role-access` | Lists role permissions and the versions used to save edits. The Super Admin profile shows full access. | `auth.AspNetRoles`, `auth.StaffRoleAccess` | — |
+| `PUT /api/role-access/{roleId}` | Replaces a standard role's configurable grants after validating prerequisites and the supplied version. A stale version returns HTTP 409. | `auth.AspNetRoles`, `auth.StaffRoleAccess` | `auth.StaffRoleAccess` |
 
 ### Fleet, dispatch, and maintenance
 
@@ -226,7 +244,7 @@ Angular's overview uses the dashboard endpoints and its Reports pages use the da
 | `GET /api/analytics/fleet-kpis` | Calculates fleet utilization, freight revenue per vehicle, average trip profit margin, and mileage from trips with recorded fuel. | `Vehicles`, `Trips`, `TripExpenses` | — |
 | `POST /api/ai/chat` | Sends the submitted JSON string to the configured chat provider and returns the generated reply. | — | — |
 
-Monthly profit, revenue chart, fuel cost, trip profitability, and fleet KPIs require `Billing.Manage`. Maintenance predictions and Copilot require `Staff.Admin`. The other dashboard and analytics endpoints require `Operations.Read`. [Dashboard queries](../src/FleetOS.Infrastructure/Repositories/DashboardRepository.cs) · [Analytics queries](../src/FleetOS.Infrastructure/Repositories/AnalyticsRepository.cs) · [Chat service](../src/FleetOS.AI/Services/AiChatService.cs)
+Monthly profit, revenue chart, fuel cost, trip profitability, and fleet KPIs require `Billing.Manage`. Maintenance predictions require `Maintenance.Predictions`, and Copilot requires `Copilot.Use`. The other dashboard and analytics endpoints require `Operations.Read`. [Dashboard queries](../src/FleetOS.Infrastructure/Repositories/DashboardRepository.cs) · [Analytics queries](../src/FleetOS.Infrastructure/Repositories/AnalyticsRepository.cs) · [Chat service](../src/FleetOS.AI/Services/AiChatService.cs)
 
 ## Verification
 

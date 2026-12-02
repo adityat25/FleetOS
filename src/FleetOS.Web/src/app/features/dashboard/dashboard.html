@@ -8,6 +8,9 @@
         today | date: 'd MMM yyyy'
       }}</span
     >
+    <a *appHasPermission="jobsAccess" class="button button-secondary" href="/hangfire/">
+      Background jobs
+    </a>
     <a *appHasPermission="write" class="button" routerLink="/dispatch/trips/new">
       <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> New trip
     </a>
@@ -28,8 +31,8 @@
         </article>
       }
     </section>
-  } @else if (ops) {
-    @let data = summary?.();
+  } @else if (ops()) {
+    @let data = summary();
     <section class="card">
       @if (!data || data.state === 'loading') {
         <app-loading label="Loading fleet metrics" />
@@ -45,9 +48,19 @@
     </section>
   }
 
-  <app-maintenance-predictions *appHasPermission="admin" />
+  <app-maintenance-predictions *appHasPermission="maintenanceAccess" />
 
-  @if (ops) {
+  @if (!ops() && !billing()) {
+    <section class="card">
+      <app-state
+        kind="locked"
+        title="Dashboard data unavailable for this role"
+        message="Use the navigation to open the features available to your account."
+      />
+    </section>
+  }
+
+  @if (ops()) {
     <div class="dashboard-grid">
       <section class="card">
         <header class="card-header">
@@ -58,7 +71,7 @@
           <a class="button button-secondary" routerLink="/fleet/vehicles">View fleet</a>
         </header>
         <div class="card-padding chart-content">
-          @let vehicleData = vehicles?.();
+          @let vehicleData = vehicles();
           @if (!vehicleData || vehicleData.state === 'loading') {
             <app-loading label="Loading fleet status" />
           } @else if (vehicleData.state === 'error') {
@@ -85,7 +98,7 @@
           </div>
         </header>
         <div class="card-padding chart-content">
-          @let driverData = drivers?.();
+          @let driverData = drivers();
           @if (!driverData || driverData.state === 'loading') {
             <app-loading label="Loading driver status" />
           } @else if (driverData.state === 'error') {
@@ -114,7 +127,7 @@
         </div>
         <a class="button button-secondary" routerLink="/dispatch/trips">View all trips</a>
       </header>
-      @let recentData = recent?.();
+      @let recentData = recent();
       @if (!recentData || recentData.state === 'loading') {
         <app-loading label="Loading recent trips" />
       } @else if (recentData.state === 'error') {
@@ -137,7 +150,7 @@
     </section>
   }
 
-  @if (billing) {
+  @if (billing()) {
     <section class="card">
       <header class="card-header">
         <div>
@@ -148,7 +161,7 @@
           >View financial report</a
         >
       </header>
-      @let data = finance?.();
+      @let data = finance();
       @if (!data || data.state === 'loading') {
         <app-loading label="Loading monthly finances" />
       } @else if (data.state === 'error') {

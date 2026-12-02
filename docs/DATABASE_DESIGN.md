@@ -5,7 +5,7 @@ FleetOS uses two SQL Server databases. `FleetOSDb` stores fleet records and staf
 | Database | SQL area | Owner | Data |
 | --- | --- | --- | --- |
 | `FleetOSDb` | Fleet tables in the default schema | `FleetDbContext` | Vehicles, drivers, routes, trips, customers, maintenance, billing, and analytics |
-| `FleetOSDb` | `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, claims, and active session state |
+| `FleetOSDb` | `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, configurable grants, claims, and active session state |
 | `FleetOSJobsDb` | `HangFire` schema | Hangfire SQL Server storage | Queued jobs, execution history, schedules, and worker state |
 
 The diagrams use physical table and column names and show selected fields. `PK` marks the primary key, `FK` marks a foreign key, and `UK` marks a unique key. `guid` represents SQL Server's `uniqueidentifier` type. A circle marks zero, a bar marks one, and a crow's foot marks many. A solid line means the foreign key contributes to the child table's primary key. [Mermaid ER notation](https://mermaid.js.org/syntax/entityRelationshipDiagram.html)
@@ -336,12 +336,12 @@ The worker reads operational data through the repositories and saves results to 
 | --- | --- | --- | --- |
 | Fuel analytics, daily | `Vehicles`, `Trips` | `FuelAnalytics` | Inserts one row per eligible vehicle and UTC year/month using completed trips with positive actual fuel. Existing monthly rows are skipped. |
 | Driver scoring, daily | `Drivers`, `Trips`, `VehicleBreakdowns` | `DriverScores` | Inserts or updates the driver's score using completed trips, freight revenue, fuel efficiency, and breakdown count. |
-| Maintenance predictions, daily | `Vehicles`, `VehicleOdometerHistories`, `ServiceHistories`, `VehicleBreakdowns` | `MaintenancePredictions` | Inserts or updates predicted service timing, risk, and reasons for eligible vehicles. The Admin overview reads the latest prediction per vehicle. |
+| Maintenance predictions, daily | `Vehicles`, `VehicleOdometerHistories`, `ServiceHistories`, `VehicleBreakdowns` | `MaintenancePredictions` | Inserts or updates predicted service timing, risk, and reasons for eligible vehicles. The overview reads the latest prediction per vehicle for viewers with `Maintenance.Predictions`. |
 | Expense forecasts, weekly | `Vehicles`, `FuelEntries`, `ServiceHistories`, `VehicleLoans`, `EMIs` | `ExpenseForecasts` | Inserts or updates the next month's forecast for each eligible vehicle using fuel, service, and installment history. |
 
 ## Staff accounts, roles, and sessions
 
-The tables below belong to the `auth` schema. `AspNetUsers` holds staff identities with password hashes, account status, and lockout data. `AspNetRoles` is seeded with Admin, Operations, Finance, and Viewer.
+The tables below belong to the `auth` schema. `AspNetUsers` holds staff identities with password hashes, account status, and lockout data. `AspNetRoles` is seeded with Super Admin, Admin, Operations, Finance, and Viewer.
 
 ```mermaid
 erDiagram
@@ -353,6 +353,7 @@ erDiagram
     AspNetUsers ||..o{ AspNetUserLogins : UserId
     AspNetUsers ||--o{ AspNetUserTokens : UserId
     AspNetUsers ||..o{ StaffSessions : StaffUserId
+    AspNetRoles ||--o| StaffRoleAccess : RoleId
 
     AspNetUsers {
         guid Id PK
@@ -395,11 +396,18 @@ erDiagram
         datetimeoffset IdleExpiresAt
         datetimeoffset AbsoluteExpiresAt
     }
+    StaffRoleAccess {
+        guid RoleId PK, FK
+        int Grants
+        rowversion Version
+    }
 ```
 
 The unique index on `AspNetUserRoles.UserId` limits an account to one role. The staff workflow assigns that role during invitation. Multiple staff accounts can share the same role. Staff accounts and operational drivers are independent records. Fleet audit fields such as `CreatedBy` and `UpdatedBy` store the signed-in staff GUID as text or a system actor for jobs.
 
 `AddStaffSessions` creates `auth.StaffSessions` with an index on `StaffUserId`. The server stores the refresh token's hash, the account's security stamp at sign-in, and idle and absolute expiry deadlines. Refresh updates the hash on the session row. Logout and refresh replay remove the row. Staff role, enabled-state, and password changes update the account security stamp so sessions tied to the previous stamp fail validation. A hard delete of a staff account cascades to that account's sessions. [Staff sessions migration](../src/FleetOS.Infrastructure/Authentication/Migrations/20261201041116_AddStaffSessions.cs) · [Authentication endpoints](MODULES.md#staff-and-sessions)
+
+`AddSuperAdminAndRoleAccess` creates one `auth.StaffRoleAccess` row per standard role. `Grants` stores the enabled permission flags and `Version` is used to reject conflicting edits. Super Admin's full access is built into the authorization policy. The migration preserves existing staff role assignments. [Role access migration](../src/FleetOS.Infrastructure/Authentication/Migrations/20261202043706_AddSuperAdminAndRoleAccess.cs)
 
 ## Hangfire job storage
 

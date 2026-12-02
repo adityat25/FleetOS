@@ -16,10 +16,14 @@ export const permission = {
   read: 'Operations.Read',
   write: 'Operations.Write',
   billing: 'Billing.Manage',
+  costs: 'Operations.Costs',
+  maintenancePredictions: 'Maintenance.Predictions',
+  copilot: 'Copilot.Use',
+  jobs: 'Jobs.Manage',
 } as const;
 
 export type Permission = (typeof permission)[keyof typeof permission];
-export type Role = 'Admin' | 'Operations' | 'Finance' | 'Viewer';
+export type Role = 'SuperAdmin' | 'Admin' | 'Operations' | 'Finance' | 'Viewer';
 
 export interface AccessRule {
   anyPermission?: readonly Permission[];

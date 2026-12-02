@@ -224,6 +224,109 @@ public sealed class AuthenticationTests
         }
     }
 
+    [Fact]
+    public async Task RoleAccessUpdatesLivePermissionsAndProtectsSuperAdmin()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            const string adminEmail = "role-admin@example.test";
+            const string superEmail = "role-super@example.test";
+            const string password = "Fleet-Role-Access!2026";
+            const string endpoint = "/api/role-access";
+            using var admin = testHost.CreateHttpsClient();
+            using var super = testHost.CreateHttpsClient();
+            using var viewer = testHost.CreateHttpsClient();
+
+            await using (var scope = testHost.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                Assert.True((await accounts.BootstrapAdminAsync(adminEmail, password, CancellationToken.None)).Succeeded);
+                Assert.True((await accounts.BootstrapSuperAdminAsync(superEmail, password, CancellationToken.None)).Succeeded);
+                Assert.False((await accounts.BootstrapSuperAdminAsync("second@example.test", password, CancellationToken.None)).Succeeded);
+            }
+
+            await LoginAsync(admin, adminEmail, password);
+            var superLogin = await LoginAsync(super, superEmail, password);
+            super.DefaultRequestHeaders.Authorization = new("Bearer", superLogin.AccessToken);
+            var adminProfile = await ReadJsonAsync(await admin.GetAsync("/api/auth/me"));
+            var superProfile = await ReadJsonAsync(await super.GetAsync("/api/auth/me"));
+            Assert.Equal(FleetRoles.SuperAdmin, superProfile.GetProperty("role").GetString());
+            Assert.Equal(FleetPermissions.Configurable.Count + 1, superProfile.GetProperty("permissions").GetArrayLength());
+
+            var data = await ReadJsonAsync(await admin.GetAsync(endpoint));
+            var roles = data.GetProperty("roles").EnumerateArray().ToDictionary(role => role.GetProperty("name").GetString()!);
+            Assert.Equal(5, roles.Count);
+            Assert.Equal(JsonValueKind.Null, roles[FleetRoles.SuperAdmin].GetProperty("version").ValueKind);
+            var viewerRole = roles[FleetRoles.Viewer];
+            var viewerRoleId = viewerRole.GetProperty("id").GetGuid();
+            var viewerVersion = viewerRole.GetProperty("version").GetString();
+            var superRoleId = roles[FleetRoles.SuperAdmin].GetProperty("id").GetGuid();
+            var superId = superProfile.GetProperty("id").GetGuid();
+            var adminId = adminProfile.GetProperty("id").GetGuid();
+            await InviteAndSignInAsync(admin, viewer, "role-viewer@example.test", viewerRoleId, password);
+            var viewerLogin = await LoginAsync(viewer, "role-viewer@example.test", password);
+            viewer.DefaultRequestHeaders.Authorization = new("Bearer", viewerLogin.AccessToken);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/payments")).StatusCode);
+
+            var grants = new[] { FleetPermissions.OperationsRead, FleetPermissions.OperationalCosts, FleetPermissions.Billing };
+            using var saved = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = grants, version = viewerVersion });
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/payments")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(endpoint)).StatusCode);
+            var updatedProfile = await ReadJsonAsync(await viewer.GetAsync("/api/auth/me"));
+            Assert.Equal(grants.Order(), updatedProfile.GetProperty("permissions").EnumerateArray()
+                .Select(entry => entry.GetString()!).Order());
+
+            using var stale = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = Array.Empty<string>(), version = viewerVersion });
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+
+            data = await ReadJsonAsync(await admin.GetAsync(endpoint));
+            viewerVersion = data.GetProperty("roles").EnumerateArray().Single(row => row.GetProperty("id").GetGuid() == viewerRoleId)
+                .GetProperty("version").GetString();
+            using var invalid = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = new[] { FleetPermissions.Admin }, version = viewerVersion });
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            using var revoke = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = new[] { FleetPermissions.OperationsRead }, version = viewerVersion });
+            Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/payments")).StatusCode);
+
+            using var invite = await SendAsync(admin, HttpMethod.Post, "/api/staff/invitations",
+                new { email = "unapproved-super@example.test", roleId = superRoleId });
+            using var promote = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{adminId}",
+                new { roleId = superRoleId, isEnabled = true });
+            using var demote = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{superId}",
+                new { roleId = viewerRoleId, isEnabled = false });
+            using var reset = await SendAsync(admin, HttpMethod.Post, $"/api/staff/{superId}/password-setup", null);
+            using var editSuper = await SendAsync(super, HttpMethod.Put, $"{endpoint}/{superRoleId}",
+                new { permissions = Array.Empty<string>(), version = "AAAAAAAAAAA=" });
+            Assert.All(new[] { invite, promote, demote, reset, editSuper },
+                response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
+
+            using var lastSuper = await SendAsync(super, HttpMethod.Put, $"/api/staff/{superId}",
+                new { roleId = superRoleId, isEnabled = false });
+            Assert.Equal(HttpStatusCode.Conflict, lastSuper.StatusCode);
+
+            var adminRole = roles[FleetRoles.Admin];
+            using var limitAdmin = await SendAsync(super, HttpMethod.Put, $"{endpoint}/{adminRole.GetProperty("id").GetGuid()}",
+                new { permissions = Array.Empty<string>(), version = adminRole.GetProperty("version").GetString() });
+            Assert.Equal(HttpStatusCode.NoContent, limitAdmin.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/api/vehicles")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await super.GetAsync("/api/vehicles")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await super.GetAsync("/api/payments")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await super.GetAsync("/api/dashboard/maintenance-predictions")).StatusCode);
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
     private static async Task<Guid> InviteAndSignInAsync(
         HttpClient admin, HttpClient invitee, string email, Guid roleId, string password)
     {

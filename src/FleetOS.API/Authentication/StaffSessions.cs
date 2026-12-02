@@ -12,7 +12,7 @@ namespace FleetOS.API.Authentication;
 
 public sealed class StaffSessions(
     FleetIdentityDbContext db, StaffAccounts accounts, StaffSessionSettings settings,
-    IDataProtectionProvider protection, TimeProvider clock, IWebHostEnvironment environment)
+    StaffRolePermissions permissions, IDataProtectionProvider protection, TimeProvider clock, IWebHostEnvironment environment)
 {
     internal const string SessionClaim = "sid";
     private const string RefreshCookie = "__Host-FleetOS-Refresh";
@@ -76,10 +76,11 @@ public sealed class StaffSessions(
         }
 
         SetRefreshCookie(context, nextToken);
-        return IssueAccessToken(session, account);
+        return await IssueAccessTokenAsync(session, account, cancellationToken);
     }
 
-    internal AccessTokenResponse IssueAccessToken(StaffSession session, StaffAccount account)
+    internal async Task<AccessTokenResponse> IssueAccessTokenAsync(
+        StaffSession session, StaffAccount account, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var expires = now.Add(settings.AccessTokenLifetime);
@@ -96,7 +97,8 @@ public sealed class StaffSessions(
             expires: expires.UtcDateTime,
             signingCredentials: new SigningCredentials(settings.Key, SecurityAlgorithms.HmacSha256));
         var activityInterval = settings.ExtendOnActivity ? Math.Min(60, settings.IdleTimeout.TotalSeconds / 3) : (double?)null;
-        return new AccessTokenResponse(new JwtSecurityTokenHandler().WriteToken(token), expires, session.Id, activityInterval);
+        return new AccessTokenResponse(new JwtSecurityTokenHandler().WriteToken(token), expires, session.Id, activityInterval,
+            await permissions.GetAsync(account.Role, cancellationToken));
     }
 
     internal async Task<bool> ValidateAsync(HttpContext context, ClaimsPrincipal principal)
@@ -167,4 +169,4 @@ public sealed class StaffSessions(
 }
 
 internal sealed record AccessTokenResponse(
-    string AccessToken, DateTimeOffset ExpiresAt, Guid SessionId, double? ActivityRefreshAfterSeconds);
+    string AccessToken, DateTimeOffset ExpiresAt, Guid SessionId, double? ActivityRefreshAfterSeconds, string[] Permissions);

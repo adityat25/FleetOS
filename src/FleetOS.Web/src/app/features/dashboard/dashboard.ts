@@ -3,8 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { LucideDynamicIcon } from '@lucide/angular';
-import { map, switchMap } from 'rxjs';
-import { Authorization, HasPermission, permission } from '../../core/access';
+import { of, switchMap } from 'rxjs';
+import { Authorization, HasPermission, permission, Permission } from '../../core/access';
 import { Api } from '../../core/api';
 import { load } from '../../core/load-state';
 import { column, DataRow, valueLabel } from '../../shared/records';
@@ -127,26 +127,20 @@ export class Distribution {
 export class Dashboard {
   private readonly api = inject(Api);
   private readonly auth = inject(Authorization);
-  protected readonly ops = this.auth.has(permission.read);
-  protected readonly billing = this.auth.has(permission.billing);
-  protected readonly admin = permission.admin;
+  protected readonly ops = computed(() => this.auth.has(permission.read));
+  protected readonly billing = computed(() => this.auth.has(permission.billing));
+  protected readonly maintenanceAccess = permission.maintenancePredictions;
+  protected readonly jobsAccess = permission.jobs;
   protected readonly write = permission.write;
   protected readonly today = new Date();
   private readonly refresh = signal(0);
-  private readonly updates = toObservable(this.refresh);
-  protected readonly summary = this.ops ? this.fetch<FleetSummary>('summary') : null;
-  protected readonly vehicles = this.ops
-    ? this.fetch<readonly StatusCount[]>('vehicle-status')
-    : null;
-  protected readonly drivers = this.ops
-    ? this.fetch<readonly StatusCount[]>('driver-status')
-    : null;
-  protected readonly finance = this.billing
-    ? this.fetch<readonly MonthlyProfit[]>('monthly-profit')
-    : null;
-  protected readonly recent = this.ops ? this.fetch<readonly RecentTrip[]>('recent-trips') : null;
+  protected readonly summary = this.fetch<FleetSummary>('summary', permission.read);
+  protected readonly vehicles = this.fetch<readonly StatusCount[]>('vehicle-status', permission.read);
+  protected readonly drivers = this.fetch<readonly StatusCount[]>('driver-status', permission.read);
+  protected readonly finance = this.fetch<readonly MonthlyProfit[]>('monthly-profit', permission.billing);
+  protected readonly recent = this.fetch<readonly RecentTrip[]>('recent-trips', permission.read);
   protected readonly recentRows = computed<readonly DataRow[]>(() => {
-    const state = this.recent?.();
+    const state = this.recent();
     return state?.state === 'ready' ? state.data.map((row) => ({ ...row, id: row.tripId })) : [];
   });
   protected readonly tripColumns = [
@@ -157,7 +151,7 @@ export class Dashboard {
     column('status', 'Status', 'badge'),
   ];
   protected readonly financeRows = computed<readonly DataRow[]>(() => {
-    const state = this.finance?.();
+    const state = this.finance();
     if (state?.state !== 'ready') return [];
     return state.data.slice(-6).map((row) => ({
       ...row,
@@ -174,8 +168,8 @@ export class Dashboard {
     column('profit', 'Profit', 'money'),
   ];
   protected readonly metrics = computed<readonly Metric[]>(() => {
-    const summary = this.summary?.();
-    if (summary?.state === 'ready') {
+    const summary = this.summary();
+    if (this.ops() && summary?.state === 'ready') {
       const { fleet, drivers, trips } = summary.data;
       return [
         this.metric(
@@ -194,9 +188,9 @@ export class Dashboard {
         this.metric('calendar-days', 'Trips this month', trips.tripsThisMonth, 'By booking date'),
       ];
     }
-    const finance = this.finance?.();
+    const finance = this.finance();
     const month = finance?.state === 'ready' ? finance.data.at(-1) : undefined;
-    if (!this.ops && month) {
+    if (!this.ops() && this.billing() && month) {
       const note = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(
         new Date(month.year, month.month - 1, 1),
       );
@@ -213,9 +207,12 @@ export class Dashboard {
     this.refresh.update((value) => value + 1);
   }
 
-  private fetch<T>(endpoint: string) {
+  private fetch<T>(endpoint: string, access: Permission) {
+    const request = computed(() => (this.auth.has(access) ? this.refresh() : null));
     return toSignal(
-      this.updates.pipe(switchMap(() => load(this.api.result<T>('dashboard/' + endpoint)))),
+      toObservable(request).pipe(
+        switchMap((refresh) => refresh === null ? of(undefined) : load(this.api.result<T>('dashboard/' + endpoint))),
+      ),
     );
   }
 

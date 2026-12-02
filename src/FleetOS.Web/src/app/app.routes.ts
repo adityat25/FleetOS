@@ -8,7 +8,7 @@ import {
   requireAccess,
   requireSession,
 } from './core/access';
-import { adminAccess, operationsOrBilling, resourceGroups, resourceLinks } from './core/navigation';
+import { adminAccess, copilotAccess, resourceGroups, resourceLinks } from './core/navigation';
 import { SessionService } from './core/session';
 import type { RecordEditor } from './features/records/record-editor';
 import { reportLinks } from './features/reports/report-links';
@@ -113,8 +113,7 @@ export const routes: Routes = [
       {
         path: 'overview',
         title: 'Fleet overview | FleetOS',
-        data: { crumb: 'Overview', access: operationsOrBilling },
-        canActivate: [requireAccess],
+        data: { crumb: 'Overview' },
         loadComponent: () =>
           import('./features/dashboard/dashboard').then((module) => module.Dashboard),
       },
@@ -141,9 +140,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/staff/staff').then((module) => module.Staff),
       },
       {
+        path: 'role-access',
+        title: 'Role access | FleetOS',
+        data: { crumb: 'Role access', access: adminAccess },
+        canActivate: [requireAccess],
+        loadComponent: () => import('./features/staff/role-access').then((module) => module.RoleAccess),
+      },
+      {
         path: 'copilot',
         title: 'Fleet Copilot | FleetOS',
-        data: { crumb: 'Fleet Copilot', access: adminAccess },
+        data: { crumb: 'Fleet Copilot', access: copilotAccess },
         canActivate: [requireAccess],
         loadComponent: () => import('./features/copilot/copilot').then((module) => module.Copilot),
       },

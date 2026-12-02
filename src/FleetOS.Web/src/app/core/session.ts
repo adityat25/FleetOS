@@ -39,6 +39,7 @@ interface AccessToken {
   expiresAt: string;
   sessionId: string;
   activityRefreshAfterSeconds?: number | null;
+  permissions?: readonly Permission[];
 }
 
 interface AuthRequestSettings {
@@ -204,6 +205,8 @@ export class SessionService {
   private saveToken(result: AccessToken, generation: number): string {
     if (generation !== this.generation) throw new HttpErrorResponse({ status: 401 });
     this.token = result;
+    const permissions = result.permissions;
+    if (permissions) this.identity.update((user) => (user ? { ...user, permissions } : user));
     this.lastActivity = Date.now();
     return result.accessToken;
   }

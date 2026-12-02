@@ -49,16 +49,18 @@
 </section>
 
 <ng-template #actions let-row>
-  <div class="cluster">
-    <button type="button" class="button button-secondary" (click)="choose('edit', row)">
-      Edit access
-    </button>
-    @if (row.isEnabled) {
-      <button type="button" class="button button-quiet" (click)="choose('reset', row)">
-        Issue setup code
+  @if (row.role !== 'SuperAdmin' || canManageSuperAdmins()) {
+    <div class="cluster">
+      <button type="button" class="button button-secondary" (click)="choose('edit', row)">
+        Edit access
       </button>
-    }
-  </div>
+      @if (row.isEnabled) {
+        <button type="button" class="button button-quiet" (click)="choose('reset', row)">
+          Issue setup code
+        </button>
+      }
+    </div>
+  }
 </ng-template>
 
 @if (dialog(); as open) {

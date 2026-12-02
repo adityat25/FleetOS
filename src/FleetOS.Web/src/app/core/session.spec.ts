@@ -124,7 +124,9 @@ describe('FleetOS session', () => {
     flushCsrf();
     const refresh = http.expectOne(refreshUrl);
     expect(refresh.request.body).toEqual({ sessionId: 'session-id' });
-    refresh.flush({ ...token, accessToken: 'rotated-jwt' });
+    const permissions = [permission.read, permission.costs];
+    refresh.flush({ ...token, accessToken: 'rotated-jwt', permissions });
+    expect(session.user()?.permissions).toEqual(permissions);
     const retry = http.expectOne('/api/trips');
     expect(retry.request.headers.get('Authorization')).toBe('Bearer rotated-jwt');
     retry.flush([]);

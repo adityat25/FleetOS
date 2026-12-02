@@ -25,8 +25,8 @@ public sealed class AuthController(
     IWebHostEnvironment environment,
     IAuthorizationService authorization) : ControllerBase
 {
-    private static readonly string[] Permissions =
-        [FleetPermissions.Admin, FleetPermissions.OperationsRead, FleetPermissions.OperationsWrite, FleetPermissions.Billing];
+    private static readonly string[] Permissions = FleetPermissions.Configurable.Select(permission => permission.Key)
+        .Prepend(FleetPermissions.Admin).ToArray();
 
     [AllowAnonymous]
     [HttpGet("csrf")]
@@ -61,7 +61,7 @@ public sealed class AuthController(
             new AuthenticationProperties { ExpiresUtc = session.AbsoluteExpiresAt },
             [new Claim(StaffSessions.SessionClaim, session.Id.ToString())]);
         StaffSessions.SetRefreshCookie(HttpContext, refreshToken);
-        return Ok(sessions.IssueAccessToken(session, account));
+        return Ok(await sessions.IssueAccessTokenAsync(session, account, cancellationToken));
     }
 
     [AllowAnonymous]

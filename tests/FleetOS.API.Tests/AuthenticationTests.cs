@@ -20,44 +20,86 @@ namespace FleetOS.API.Tests;
 
 public sealed class AuthenticationTests
 {
-    [Fact]
-    public async Task DevelopmentAdminSeedCanBeRunTwiceAndSignsInByUsername()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DevelopmentSeedCreatesOrUpgradesTheSameSuperAdminAccount(bool upgradeExisting)
     {
         await using var testHost = new FleetApiTestHost();
         try
         {
             using var client = testHost.CreateHttpsClient();
+            const string password = "password";
+            string? legacyHash = null;
+            string? legacyToken = null;
+            if (upgradeExisting)
+            {
+                await using (var scope = testHost.Services.CreateAsyncScope())
+                {
+                    var users = scope.ServiceProvider.GetRequiredService<UserManager<StaffUser>>();
+                    var legacy = new StaffUser
+                    {
+                        Id = StaffAccounts.DevelopmentAccountId,
+                        UserName = "admin",
+                        Email = "admin@fleetos.local",
+                        EmailConfirmed = true
+                    };
+                    legacy.PasswordHash = legacyHash = users.PasswordHasher.HashPassword(legacy, password);
+                    Assert.True((await users.CreateAsync(legacy)).Succeeded);
+                    Assert.True((await users.AddToRoleAsync(legacy, FleetRoles.Admin)).Succeeded);
+                }
+
+                using var oldLogin = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "admin", password });
+                var previousSession = await ReadJsonAsync(oldLogin);
+                legacyToken = previousSession.GetProperty("accessToken").GetString();
+            }
+
             string? originalHash;
             await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
-                var result = await accounts.SeedDevelopmentAdminAsync(CancellationToken.None);
+                var result = await accounts.SeedDevelopmentAccountAsync(CancellationToken.None);
                 Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
 
                 var db = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
                 var user = await db.Users.SingleAsync();
-                Assert.Equal("admin", user.UserName);
+                Assert.Equal(StaffAccounts.DevelopmentAccountId, user.Id);
+                Assert.Equal("test", user.UserName);
                 originalHash = user.PasswordHash;
                 Assert.NotNull(originalHash);
-                Assert.NotEqual("password", originalHash);
+                Assert.NotEqual(password, originalHash);
+                if (legacyHash is not null)
+                    Assert.Equal(legacyHash, originalHash);
             }
 
             await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
-                Assert.True((await accounts.SeedDevelopmentAdminAsync(CancellationToken.None)).Succeeded);
+                Assert.True((await accounts.SeedDevelopmentAccountAsync(CancellationToken.None)).Succeeded);
                 var db = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
                 Assert.Equal(originalHash, (await db.Users.SingleAsync()).PasswordHash);
             }
 
-            const string password = "password";
-            using var login = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "admin", password });
+            if (legacyToken is not null)
+            {
+                using var oldSession = testHost.CreateHttpsClient(handleCookies: false);
+                oldSession.DefaultRequestHeaders.Authorization = new("Bearer", legacyToken);
+                Assert.Equal(HttpStatusCode.Unauthorized, (await oldSession.GetAsync("/api/auth/me")).StatusCode);
+            }
+
+            using var invalidLogin = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "admin", password });
+            Assert.Equal(HttpStatusCode.Unauthorized, invalidLogin.StatusCode);
+            using var login = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "test", password });
             Assert.Equal(HttpStatusCode.OK, login.StatusCode);
             var access = await ReadJsonAsync(login);
             client.DefaultRequestHeaders.Authorization = new("Bearer", access.GetProperty("accessToken").GetString());
             var userInfo = await ReadJsonAsync(await client.GetAsync("/api/auth/me"));
-            Assert.Equal(FleetRoles.Admin, userInfo.GetProperty("role").GetString());
+            Assert.Equal(FleetRoles.SuperAdmin, userInfo.GetProperty("role").GetString());
             Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/staff")).StatusCode);
+
+            await using var bootstrapScope = testHost.Services.CreateAsyncScope();
+            var bootstrap = bootstrapScope.ServiceProvider.GetRequiredService<StaffAccounts>();
+            Assert.True((await bootstrap.BootstrapSuperAdminAsync("regular-super@example.test", "Fleet-Bootstrap!2026", CancellationToken.None)).Succeeded);
         }
         finally
         {

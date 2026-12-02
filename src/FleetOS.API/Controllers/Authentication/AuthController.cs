@@ -47,7 +47,7 @@ public sealed class AuthController(
             return BadRequest(new { errors = new[] { "Enter either an email address or a username." } });
 
         var user = string.IsNullOrEmpty(username) ? await users.FindByEmailAsync(email!) : await users.FindByNameAsync(username);
-        if (user is null || !user.IsEnabled || (user.Id == StaffAccounts.DevelopmentAdminId && !environment.IsDevelopment()))
+        if (user is null || !user.IsEnabled || (user.Id == StaffAccounts.DevelopmentAccountId && !environment.IsDevelopment()))
             return Unauthorized();
 
         var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);

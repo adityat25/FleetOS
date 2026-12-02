@@ -119,7 +119,7 @@ Run this command from the solution root to seed the local development database.
 dotnet run --project src/FleetOS.API --launch-profile https -- --seed-dev-admin
 ```
 
-Sign in with username `admin` and password `password`. The seed applies the Identity migrations, creates `admin@fleetos.local` with a hashed password, and assigns the Admin role. Repeated runs preserve the seeded account and password. The seeded account can sign in only in the Development environment.
+Sign in with username `test` and password `password`. The seed applies the Identity migrations and creates the development Super Admin with a hashed password. When the original seeded `admin` account exists, it changes that account to `test` and Super Admin in place, preserving its ID, email, and password and invalidating prior sessions. The seeded account can sign in only in Development.
 
 ### Session settings
 

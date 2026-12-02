@@ -85,10 +85,10 @@ describe('FleetOS session', () => {
   });
 
   it('sends a username when the sign-in identifier is not an email', () => {
-    session.login(' admin ', 'password').subscribe();
+    session.login(' test ', 'password').subscribe();
     flushCsrf('anonymous-csrf');
     const login = http.expectOne('/api/auth/login');
-    expect(login.request.body).toEqual({ username: 'admin', password: 'password' });
+    expect(login.request.body).toEqual({ username: 'test', password: 'password' });
     login.flush(token);
     http.expectOne('/api/auth/me').flush(viewer);
   });

@@ -139,7 +139,7 @@ public sealed class StaffSessions(
     private IQueryable<StaffSession> Active(DateTimeOffset now) => db.StaffSessions.AsNoTracking()
         .Where(session => session.IdleExpiresAt > now && session.AbsoluteExpiresAt > now &&
             session.StaffUser.IsEnabled && session.StaffUser.EmailConfirmed &&
-            (environment.IsDevelopment() || session.StaffUserId != StaffAccounts.DevelopmentAdminId) &&
+            (environment.IsDevelopment() || session.StaffUserId != StaffAccounts.DevelopmentAccountId) &&
             session.SecurityStamp == session.StaffUser.SecurityStamp);
 
     private string CreateRefreshToken(Guid id) =>

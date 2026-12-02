@@ -65,12 +65,12 @@ public class Program
         {
             if (!app.Environment.IsDevelopment())
             {
-                Console.Error.WriteLine("The development administrator seed requires the Development environment.");
+                Console.Error.WriteLine("The development account seed requires the Development environment.");
                 return 1;
             }
 
-            return await ProvisionAdministratorAsync(app, accounts => accounts.SeedDevelopmentAdminAsync(CancellationToken.None),
-                "FleetOS development administrator seed completed.");
+            return await ProvisionAdministratorAsync(app, accounts => accounts.SeedDevelopmentAccountAsync(CancellationToken.None),
+                "FleetOS development Super Admin seed completed.");
         }
 
         _ = app.Services.GetRequiredService<StaffSessionSettings>();

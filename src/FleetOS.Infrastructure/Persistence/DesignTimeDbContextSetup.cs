@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Design;
 
 namespace FleetOS.Infrastructure.Persistence;
 
-public sealed class FleetDbContextFactory : IDesignTimeDbContextFactory<FleetDbContext>
+public sealed class FleetDbContextDesignTimeSetup : IDesignTimeDbContextFactory<FleetDbContext>
 {
     public FleetDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<FleetDbContext>()
@@ -12,7 +12,7 @@ public sealed class FleetDbContextFactory : IDesignTimeDbContextFactory<FleetDbC
             .Options);
 }
 
-public sealed class FleetIdentityDbContextFactory : IDesignTimeDbContextFactory<FleetIdentityDbContext>
+public sealed class FleetIdentityDbContextDesignTimeSetup : IDesignTimeDbContextFactory<FleetIdentityDbContext>
 {
     public FleetIdentityDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<FleetIdentityDbContext>()

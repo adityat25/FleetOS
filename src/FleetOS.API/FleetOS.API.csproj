@@ -5,6 +5,9 @@
     <Nullable>enable</Nullable>
     <UserSecretsId>FleetOS.API-9f34a7f1-b05f-4f90-ab00-a4d22dca1ac3</UserSecretsId>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- The API uses the worker's job types for the dashboard and ships its own appsettings files. -->
+    <_GetChildProjectCopyToOutputDirectoryItems>false</_GetChildProjectCopyToOutputDirectoryItems>
+    <_GetChildProjectCopyToPublishDirectoryItems>false</_GetChildProjectCopyToPublishDirectoryItems>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\FleetOS.AI\FleetOS.AI.csproj" />
     <ProjectReference Include="..\FleetOS.Application\FleetOS.Application.csproj" />
+    <ProjectReference Include="..\FleetOS.BackgroundJobs\FleetOS.BackgroundJobs.csproj" />
     <ProjectReference Include="..\FleetOS.Infrastructure\FleetOS.Infrastructure.csproj" />
   </ItemGroup>
 

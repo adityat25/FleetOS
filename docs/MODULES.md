@@ -34,12 +34,12 @@ flowchart TB
     Client["FleetOS.Web Angular client"] -->|Same-origin HTTPS, JWT, and session cookies| API["FleetOS.API"]
     API -->|Fleet requests| Services["Fleet services"]
     Services --> Persistence["Repositories and FleetDbContext"]
-    Persistence --> FleetSql[("SQL Server fleet tables")]
+    Persistence --> FleetSql[("FleetOSDb")]
     API -->|Staff accounts and sign-in| Identity["Identity and FleetIdentityDbContext"]
-    Identity --> AuthSql[("SQL Server auth schema")]
+    Identity -->|auth schema| FleetSql
     API -->|Admin chat| Chat["FleetOS.AI chat client"]
     Chat --> Provider["Configured chat provider"]
-    API -->|Admin dashboard| JobsSql[("SQL Server HangFire schema")]
+    API -->|Admin dashboard| JobsSql[("FleetOSJobsDb")]
     Worker["FleetOS.BackgroundJobs"] -->|Scheduled execution| JobsSql
     Worker -->|Reads fleet data and writes results| Persistence
 ```
@@ -56,6 +56,19 @@ Services depend on repository interfaces and a scoped unit of work. EF Core impl
 | `FleetOS.BackgroundJobs` | Hangfire worker and scheduled analytics and forecasting services |
 | `FleetOS.AI` | Chat, embedding, and Qdrant clients and services |
 | `FleetOS.API.Tests` | SQL Server integration tests for staff accounts, authorization, session rotation and expiry, and mixed-fleet operations |
+
+## Background jobs setup
+
+Both the API's `/hangfire/` dashboard and `FleetOS.BackgroundJobs` use `ConnectionStrings:HangfireConnection`, which defaults to `FleetOSJobsDb` on `localhost`. The worker uses `ConnectionStrings:DefaultConnection` to read fleet data and save scheduled analytics in `FleetOSDb`. [Scheduled analytics tables](DATABASE_DESIGN.md#scheduled-analytics-and-forecasts)
+
+Create the empty jobs database before starting either process. Hangfire installs and updates its `HangFire` schema using the configured SQL login. The Fleet and Identity EF migrations apply to `FleetOSDb`.
+
+```powershell
+sqlcmd -S localhost -d master -E -C -b -Q "IF DB_ID(N'FleetOSJobsDb') IS NULL CREATE DATABASE [FleetOSJobsDb];"
+dotnet run --project src/FleetOS.BackgroundJobs
+```
+
+For deployment, set `ConnectionStrings__HangfireConnection` in both processes to point to the same jobs database. When switching from the old shared database, finish pending work on the old store and stop its worker before switching both connections. The worker registers its recurring schedules in the new store on startup. Existing job history and queued records stay in the old database.
 
 ## Staff authentication
 
@@ -117,7 +130,7 @@ Apply the `AddStaffSessions` Identity migration and set `Auth__Session__SigningK
 4. As Admin, use `GET /api/staff/roles` to obtain role GUIDs. Send `POST /api/staff/invitations` with `email` and `roleId`. Give the returned `userId` and one-time `token` to the intended staff member through a private channel. They send both values and their chosen `password` to `POST /api/auth/set-password`.
 5. Use `PUT /api/staff/{id}` with `roleId` and `isEnabled` to manage access. `POST /api/staff/{id}/password-setup` issues a fresh one-time token for an enabled account. Password setup tokens expire after 24 hours. Role changes, disabling an account, and password resets invalidate the affected sessions.
 
-The Admin role can open `/hangfire/` on the API's HTTPS origin. The background worker uses the same SQL Server job storage.
+The Admin role can open `/hangfire/` on the API's HTTPS origin to see the worker and its jobs. [Background jobs setup](#background-jobs-setup)
 
 ## Mixed fleet
 

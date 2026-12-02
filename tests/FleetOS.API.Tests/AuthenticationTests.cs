@@ -8,10 +8,12 @@ using FleetOS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace FleetOS.API.Tests;
@@ -21,12 +23,12 @@ public sealed class AuthenticationTests
     [Fact]
     public async Task DevelopmentAdminSeedCanBeRunTwiceAndSignsInByUsername()
     {
-        await using var factory = new AuthApiFactory();
+        await using var testHost = new FleetApiTestHost();
         try
         {
-            using var client = factory.CreateHttpsClient();
+            using var client = testHost.CreateHttpsClient();
             string? originalHash;
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
                 var result = await accounts.SeedDevelopmentAdminAsync(CancellationToken.None);
@@ -40,7 +42,7 @@ public sealed class AuthenticationTests
                 Assert.NotEqual("password", originalHash);
             }
 
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
                 Assert.True((await accounts.SeedDevelopmentAdminAsync(CancellationToken.None)).Succeeded);
@@ -59,24 +61,24 @@ public sealed class AuthenticationTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 
     [Fact]
     public async Task StaffCookiesEnforceRolesCsrfAndAccountRevocation()
     {
-        await using var factory = new AuthApiFactory();
+        await using var testHost = new FleetApiTestHost();
         try
         {
-            using var admin = factory.CreateHttpsClient();
-            using var viewer = factory.CreateHttpsClient();
-            using var finance = factory.CreateHttpsClient();
-            using var operations = factory.CreateHttpsClient();
+            using var admin = testHost.CreateHttpsClient();
+            using var viewer = testHost.CreateHttpsClient();
+            using var finance = testHost.CreateHttpsClient();
+            using var operations = testHost.CreateHttpsClient();
             const string adminEmail = "admin@example.test";
             var password = $"Fleet!{Guid.NewGuid():N}9a";
 
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
                 var bootstrap = await accounts.BootstrapAdminAsync(adminEmail, password, CancellationToken.None);
@@ -98,6 +100,14 @@ public sealed class AuthenticationTests
 
             await LoginAsync(admin, adminEmail, password);
             Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/hangfire/")).StatusCode);
+            const string jobTableExists = "SELECT CASE WHEN OBJECT_ID(N'HangFire.Job', N'U') IS NULL THEN 0 ELSE 1 END AS [Value]";
+            await using (var fleet = testHost.CreateFleetContext())
+            await using (var jobs = testHost.CreateJobsContext())
+            {
+                Assert.Equal(0, await fleet.Database.SqlQueryRaw<int>(jobTableExists).SingleAsync());
+                Assert.Equal(1, await jobs.Database.SqlQueryRaw<int>(jobTableExists).SingleAsync());
+            }
+
             var roleList = await ReadJsonAsync(await admin.GetAsync("/api/staff/roles"));
             var roles = roleList.EnumerateArray().ToDictionary(
                 role => role.GetProperty("name").GetString()!,
@@ -153,7 +163,7 @@ public sealed class AuthenticationTests
             Assert.Contains(opsUser.GetProperty("permissions").EnumerateArray(),
                 permission => permission.GetString() == FleetPermissions.OperationsWrite);
 
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<FleetDbContext>();
                 var customer = await db.Customers.SingleAsync(entity => entity.Id == customerId);
@@ -206,7 +216,7 @@ public sealed class AuthenticationTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 
@@ -265,23 +275,29 @@ public sealed class AuthenticationTests
         }
     }
 
-    internal sealed class AuthApiFactory(
+    internal sealed class FleetApiTestHost(
         IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? clock = null) : WebApplicationFactory<Program>
     {
-        private readonly string connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        private readonly string fleetConnection = CreateConnectionString("FleetOS_AuthTests");
+        private readonly string jobsConnection = CreateConnectionString("FleetOS_JobsTests");
+
+        protected override IHost CreateHost(IHostBuilder builder)
         {
-            DataSource = Environment.GetEnvironmentVariable("FLEETOS_TEST_SQL_SERVER") ?? @"(localdb)\MSSQLLocalDB",
-            InitialCatalog = $"FleetOS_AuthTests_{Guid.NewGuid():N}",
-            IntegratedSecurity = true,
-            TrustServerCertificate = true
-        }.ConnectionString;
+            using var jobs = CreateJobsContext();
+            jobs.Database.EnsureCreated();
+            return base.CreateHost(builder);
+        }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = connection });
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = fleetConnection,
+                    ["ConnectionStrings:HangfireConnection"] = jobsConnection
+                });
                 if (overrides is not null)
                     config.AddInMemoryCollection(overrides);
             });
@@ -305,14 +321,26 @@ public sealed class AuthenticationTests
             HandleCookies = handleCookies
         });
 
-        public async Task DeleteTestDatabaseAsync()
+        public async Task DeleteTestDatabasesAsync()
         {
-            await using var db = CreateFleetContext();
-            if (await db.Database.CanConnectAsync())
-                await db.Database.EnsureDeletedAsync();
+            await using var fleet = CreateFleetContext();
+            await using var jobs = CreateJobsContext();
+            await jobs.Database.EnsureDeletedAsync();
+            await fleet.Database.EnsureDeletedAsync();
         }
 
         public FleetDbContext CreateFleetContext() =>
-            new(new DbContextOptionsBuilder<FleetDbContext>().UseSqlServer(connection).Options);
+            new(new DbContextOptionsBuilder<FleetDbContext>().UseSqlServer(fleetConnection).Options);
+
+        public DbContext CreateJobsContext() =>
+            new(new DbContextOptionsBuilder().UseSqlServer(jobsConnection).Options);
+
+        private static string CreateConnectionString(string databasePrefix) => new SqlConnectionStringBuilder
+        {
+            DataSource = Environment.GetEnvironmentVariable("FLEETOS_TEST_SQL_SERVER") ?? @"(localdb)\MSSQLLocalDB",
+            InitialCatalog = $"{databasePrefix}_{Guid.NewGuid():N}",
+            IntegratedSecurity = true,
+            TrustServerCertificate = true
+        }.ConnectionString;
     }
 }

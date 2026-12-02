@@ -52,7 +52,7 @@ Each fleet table uses a GUID `Id` primary key except `TripVehicleAttachments`, w
 
 ## Migration and job storage
 
-These tables belong to EF Core and Hangfire. Keep them with the components that manage them.
+These tables belong to EF Core and Hangfire. The EF migration history tables live in `FleetOSDb`. The `HangFire` tables live in `FleetOSJobsDb`. [Database design](DATABASE_DESIGN.md#hangfire-job-storage)
 
 | SQL tables | Role |
 | --- | --- |

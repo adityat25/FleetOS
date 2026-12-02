@@ -24,7 +24,7 @@ public sealed class RecordIntegrityTests
     [Fact]
     public async Task AllocationHistoryAndBalancesSurviveCorrectionsAfterUpgrade()
     {
-        await using var factory = new AuthApiFactory();
+        await using var testHost = new FleetApiTestHost();
         try
         {
             var now = DateTime.UtcNow;
@@ -39,7 +39,7 @@ public sealed class RecordIntegrityTests
             var priorAllocation = new PaymentAllocation(second.Id, invoice.Id, 40, null);
             priorAllocation.SoftDelete();
 
-            await using (var db = factory.CreateFleetContext())
+            await using (var db = testHost.CreateFleetContext())
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
                 AddFleet(db, fleet);
@@ -48,7 +48,7 @@ public sealed class RecordIntegrityTests
                 await db.SaveChangesAsync();
             }
 
-            using var client = await SignInAdminAsync(factory);
+            using var client = await SignInAdminAsync(testHost);
             var invoicePath = $"/api/invoices/{invoice.Id}";
             var afterUpgrade = await GetAsync(client, invoicePath);
             Assert.Equal((int)InvoiceStatusEnum.PartiallyPaid, afterUpgrade.GetProperty("status").GetInt32());
@@ -91,7 +91,7 @@ public sealed class RecordIntegrityTests
             Assert.Single(attempts, response => response.IsSuccessStatusCode);
             Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.BadRequest);
 
-            await using var upgraded = factory.CreateFleetContext();
+            await using var upgraded = testHost.CreateFleetContext();
             var history = await upgraded.PaymentAllocations.IgnoreQueryFilters()
                 .Where(row => row.PaymentId == second.Id && row.InvoiceId == invoice.Id).ToListAsync();
             Assert.Equal(3, history.Count);
@@ -99,14 +99,14 @@ public sealed class RecordIntegrityTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 
     [Fact]
     public async Task ReassignmentAndTripReadingsRespectActiveRecordsAndVehicleOwnership()
     {
-        await using var factory = new AuthApiFactory();
+        await using var testHost = new FleetApiTestHost();
         try
         {
             var now = DateTime.UtcNow;
@@ -118,7 +118,7 @@ public sealed class RecordIntegrityTests
             var reading = new VehicleOdometerHistory(fleet.Vehicle.Id, now, 100, OdometerSourceTypeEnum.Manual, null, null);
             var otherReading = new VehicleOdometerHistory(fleet.OtherVehicle.Id, now, 500, OdometerSourceTypeEnum.Manual, null, null);
 
-            await using (var db = factory.CreateFleetContext())
+            await using (var db = testHost.CreateFleetContext())
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
                 AddFleet(db, fleet);
@@ -126,7 +126,7 @@ public sealed class RecordIntegrityTests
                 await db.SaveChangesAsync();
             }
 
-            using var client = await SignInAdminAsync(factory);
+            using var client = await SignInAdminAsync(testHost);
             var assignmentRequest = new { driverId = fleet.Driver.Id, vehicleId = fleet.Vehicle.Id, assignedDate = now };
             var assigned = (await PostAsync(client, "/api/driverassignments", assignmentRequest)).GetProperty("data").GetGuid();
             using var removed = await SendAsync(client, HttpMethod.Delete, $"/api/driverassignments/{assigned}", null);
@@ -171,7 +171,7 @@ public sealed class RecordIntegrityTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 
@@ -191,12 +191,12 @@ public sealed class RecordIntegrityTests
         "TRIP-INTEGRITY", fleet.Customer.Id, fleet.Vehicle.Id, fleet.Driver.Id, null, "Origin", "Destination",
         now, 100, null, null, TripTypeEnum.OneWay);
 
-    private static async Task<HttpClient> SignInAdminAsync(AuthApiFactory factory)
+    private static async Task<HttpClient> SignInAdminAsync(FleetApiTestHost testHost)
     {
         const string email = "integrity-admin@example.test";
         const string password = "Fleet-Integrity!2026";
-        var client = factory.CreateHttpsClient();
-        await using var scope = factory.Services.CreateAsyncScope();
+        var client = testHost.CreateHttpsClient();
+        await using var scope = testHost.Services.CreateAsyncScope();
         var result = await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
             .BootstrapAdminAsync(email, password, CancellationToken.None);
         Assert.True(result.Succeeded);

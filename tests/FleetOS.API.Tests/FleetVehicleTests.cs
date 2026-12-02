@@ -15,12 +15,12 @@ public sealed class FleetVehicleTests
     [Fact]
     public async Task LegacyDataSurvivesUpgradeAndTripAttachmentsFollowDispatch()
     {
-        await using var factory = new AuthApiFactory();
+        await using var testHost = new FleetApiTestHost();
         try
         {
             var trailerId = Guid.NewGuid();
             var docId = Guid.NewGuid();
-            await using (var db = factory.CreateFleetContext())
+            await using (var db = testHost.CreateFleetContext())
             {
                 await db.GetService<IMigrator>().MigrateAsync("20261130184958_SyncAnalyticsSchema");
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -35,10 +35,10 @@ public sealed class FleetVehicleTests
                     """);
             }
 
-            using var client = factory.CreateHttpsClient();
+            using var client = testHost.CreateHttpsClient();
             const string email = "fleetadmin@example.test";
             var password = $"Fleet!{Guid.NewGuid():N}7a";
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var bootstrap = await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
                     .BootstrapAdminAsync(email, password, CancellationToken.None);
@@ -153,7 +153,7 @@ public sealed class FleetVehicleTests
             Assert.Equal(400, (await GetDataAsync(client, $"/api/invoices/{invoiceId}")).GetProperty("totalAmount").GetDecimal());
             Assert.Empty((await GetDataAsync(client, "/api/analytics/fuel-consumption")).EnumerateArray());
 
-            await using var upgradedDb = factory.CreateFleetContext();
+            await using var upgradedDb = testHost.CreateFleetContext();
             var migrator = upgradedDb.GetService<IMigrator>();
             await migrator.MigrateAsync("20261201034356_GeneralizeFleetVehicles");
             var previousVehicleId = await upgradedDb.Database.SqlQuery<Guid>($"""
@@ -179,7 +179,7 @@ public sealed class FleetVehicleTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 

@@ -4,7 +4,7 @@ FleetOS Web is an Angular 21 application for the existing FleetOS ASP.NET Core A
 
 ## Run locally
 
-Use Node.js 22.12 or a newer 22.x release and npm 11. Set up the .NET 10 SDK, SQL Server, and a staff administrator. Qdrant is needed for vector storage and retrieval. Start the API from the repository root. [SDK setup](../../docs/MODULES.md#sdk-setup) · [Staff setup](../../docs/MODULES.md#first-administrator)
+Use Node.js 22.12 or a newer 22.x release and npm 11. Set up the .NET 10 SDK, SQL Server fleet and jobs databases, and a staff administrator. Qdrant is needed for vector storage and retrieval. Start the API from the repository root. [SDK setup](../../docs/MODULES.md#sdk-setup) · [Jobs database setup](../../docs/MODULES.md#background-jobs-setup) · [Staff setup](../../docs/MODULES.md#first-administrator)
 
 ```powershell
 dotnet run --project src/FleetOS.API --launch-profile https

@@ -38,7 +38,8 @@ public class Program
 
         builder.Services.AddWebAuthentication(builder.Configuration);
         builder.Services.AddHangfire(configuration => configuration.UseSqlServerStorage(
-            builder.Configuration.GetConnectionString("DefaultConnection")));
+            builder.Configuration.GetConnectionString("HangfireConnection")
+                ?? throw new InvalidOperationException("Set ConnectionStrings:HangfireConnection to the Hangfire database.")));
 
         builder.Services
             .AddAutoMapper(

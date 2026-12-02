@@ -67,6 +67,10 @@ The entity review records the original findings behind these failed checks. [Ent
 ## Supporting checks and coverage limits
 
 - The Angular production build, ASP.NET Core publish, five SQL Server API integration tests, and six Angular unit tests passed.
-- Hangfire coverage included dashboard access, recurring definitions, and worker registration. Job execution and stored outputs remain open validation areas.
+- The initial Hangfire checks covered dashboard access, recurring definitions, and worker registration.
 - Copilot coverage used a deterministic local reply. Live provider behavior and Qdrant vector operations remain open validation areas.
 - Mobile coverage used a Chromium viewport. The automated accessibility checks cover the listed screens.
+
+## Dedicated jobs database follow-up
+
+Chromium `143.0.7499.4` connected to the published API with an isolated fleet database and a separate Hangfire database. An Admin saw the worker and all four recurring schedules, then used **Trigger now** for `maintenance-prediction`. The jobs database recorded `Succeeded`. The fleet database stored the prediction linked to the test vehicle. SQL Server checks confirmed that the fleet database had no `HangFire` schema and the jobs database had no vehicle or maintenance prediction tables. [Background jobs setup](MODULES.md#background-jobs-setup)

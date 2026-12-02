@@ -1,12 +1,12 @@
 # FleetOS database design
 
-FleetOS uses SQL Server for fleet records, staff identity, and the Hangfire job store. [Project overview](MODULES.md) · [API data flow](MODULES.md#api-data-flow) · [Entity and table review](ENTITY_REVIEW.md)
+FleetOS uses two SQL Server databases. `FleetOSDb` stores fleet records and staff identity. `FleetOSJobsDb` stores Hangfire queues, schedules, and execution state. [Project overview](MODULES.md) · [API data flow](MODULES.md#api-data-flow) · [Entity and table review](ENTITY_REVIEW.md)
 
-| SQL area | Owner | Data |
-| --- | --- | --- |
-| Fleet tables in the default schema | `FleetDbContext` | Vehicles, drivers, routes, trips, customers, maintenance, billing, and analytics |
-| `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, claims, and active session state |
-| `HangFire` schema | Hangfire SQL Server storage | Queued jobs, execution history, schedules, and worker state |
+| Database | SQL area | Owner | Data |
+| --- | --- | --- | --- |
+| `FleetOSDb` | Fleet tables in the default schema | `FleetDbContext` | Vehicles, drivers, routes, trips, customers, maintenance, billing, and analytics |
+| `FleetOSDb` | `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, claims, and active session state |
+| `FleetOSJobsDb` | `HangFire` schema | Hangfire SQL Server storage | Queued jobs, execution history, schedules, and worker state |
 
 The diagrams use physical table and column names and show selected fields. `PK` marks the primary key, `FK` marks a foreign key, and `UK` marks a unique key. `guid` represents SQL Server's `uniqueidentifier` type. A circle marks zero, a bar marks one, and a crow's foot marks many. A solid line means the foreign key contributes to the child table's primary key. [Mermaid ER notation](https://mermaid.js.org/syntax/entityRelationshipDiagram.html)
 
@@ -410,7 +410,7 @@ erDiagram
     Job ||..o{ JobParameter : JobId
 ```
 
-These are Hangfire's declared job foreign keys. Other package-owned tables include `JobQueue` for queued work and `Server` for worker registration. The worker stores its business output in the four fleet analytics tables above.
+These are Hangfire's declared job foreign keys. Other package-owned tables include `JobQueue` for queued work and `Server` for worker registration. Both the API dashboard and worker use `ConnectionStrings:HangfireConnection` for these tables. The worker uses `ConnectionStrings:DefaultConnection` for its operational inputs and the four fleet analytics output tables above. [Background jobs setup](MODULES.md#background-jobs-setup)
 
 ## Changes and deletion
 

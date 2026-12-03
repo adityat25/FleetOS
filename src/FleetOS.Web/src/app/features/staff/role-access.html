@@ -17,22 +17,21 @@
     />
   } @else if (role(); as selectedRole) {
     <form class="stack" (submit)="$event.preventDefault(); save()">
-      <div class="field">
-        <label for="access-role">Role</label>
-        <select
-          #roles
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-picker">
+        <mat-label>Role</mat-label>
+        <mat-select
           id="access-role"
-          class="control"
+          [value]="selectedRole.id"
           [disabled]="busy()"
-          (change)="choose(roles.value)"
+          (selectionChange)="choose($event.value)"
         >
           @for (option of data.data.roles; track option.id) {
-            <option [value]="option.id" [selected]="option.id === selectedRole.id">
+            <mat-option [value]="option.id">
               {{ roleLabel(option.name) }}
-            </option>
+            </mat-option>
           }
-        </select>
-      </div>
+        </mat-select>
+      </mat-form-field>
 
       @if (selectedRole.name === 'SuperAdmin') {
         <p class="muted">Super Admin always has full access.</p>
@@ -41,42 +40,33 @@
         <p class="alert alert-error" role="alert">{{ message }}</p>
       }
 
-      <fieldset class="fieldset-reset stack" [disabled]="busy() || !selectedRole.version">
+      <fieldset class="fieldset-reset" [disabled]="busy() || !selectedRole.version">
         <legend class="field-label">Permissions</legend>
-        <label class="permission-option">
-          <input
-            type="checkbox"
-            [checked]="grants().includes(data.data.administrativePermission)"
-            disabled
-          />
+        <mat-checkbox class="permission-option" [checked]="grants().includes(data.data.administrativePermission)" disabled>
           <span>
             <strong>Manage staff and roles</strong><br />
             <span class="muted small">Built in for Admin and Super Admin.</span>
           </span>
-        </label>
+        </mat-checkbox>
         @for (item of data.data.permissions; track item.key) {
-          <label class="permission-option">
-            <input
-              #option
-              type="checkbox"
-              [checked]="grants().includes(item.key)"
-              [attr.aria-describedby]="'help-' + item.key"
-              (change)="toggle(item.key, option.checked)"
-            />
+          <mat-checkbox class="permission-option" [checked]="grants().includes(item.key)"
+            [disabled]="busy() || !selectedRole.version"
+            [aria-describedby]="'help-' + item.key"
+            (change)="toggle(item.key, $event.checked)">
             <span>
               <strong>{{ item.label }}</strong><br />
               <span class="muted small" [id]="'help-' + item.key">{{ item.description }}</span>
             </span>
-          </label>
+          </mat-checkbox>
         }
       </fieldset>
 
       @if (selectedRole.version) {
         <div class="form-actions">
-          <button type="button" class="button button-secondary" [disabled]="busy()" (click)="reload()">
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="reload()">
             Reload permissions
           </button>
-          <button type="submit" class="button" [disabled]="busy() || !changed()">
+          <button mat-flat-button type="submit" [disabled]="busy() || !changed()">
             {{ busy() ? 'Saving…' : 'Save access' }}
           </button>
         </div>

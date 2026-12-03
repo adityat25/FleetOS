@@ -3,16 +3,14 @@
   description="Fleet activity and operating status at a glance."
 >
   <div class="cluster">
-    <span class="button button-secondary date-chip"
-      ><svg class="ui-icon" lucideIcon="calendar-days" [size]="16" aria-hidden="true" />{{
-        today | date: 'd MMM yyyy'
-      }}</span
-    >
-    <a *appHasPermission="jobsAccess" class="button button-secondary" href="/hangfire/">
+    <span class="date-chip cluster">
+      <mat-icon aria-hidden="true">calendar_month</mat-icon>{{ today | date: 'd MMM yyyy' }}
+    </span>
+    <a *appHasPermission="jobsAccess" mat-stroked-button href="/hangfire/">
       Background jobs
     </a>
-    <a *appHasPermission="write" class="button" routerLink="/dispatch/trips/new">
-      <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> New trip
+    <a *appHasPermission="write" mat-flat-button routerLink="/dispatch/trips/new">
+      <mat-icon aria-hidden="true">add</mat-icon>New trip
     </a>
   </div>
 </app-page-header>
@@ -21,14 +19,7 @@
   @if (metrics().length) {
     <section class="kpi-grid" aria-label="Key metrics">
       @for (metric of metrics(); track metric.label) {
-        <article class="card kpi-card">
-          <span class="kpi-icon"
-            ><svg class="ui-icon" [lucideIcon]="metric.icon" [size]="21" aria-hidden="true"
-          /></span>
-          <h2 class="kpi-label">{{ metric.label }}</h2>
-          <p class="kpi-value">{{ metric.value }}</p>
-          <p class="kpi-note">{{ metric.note }}</p>
-        </article>
+        <app-metric-card [icon]="metric.icon" [label]="metric.label" [value]="metric.value" [note]="metric.note" />
       }
     </section>
   } @else if (ops()) {
@@ -48,8 +39,6 @@
     </section>
   }
 
-  <app-maintenance-predictions *appHasPermission="maintenanceAccess" />
-
   @if (!ops() && !billing()) {
     <section class="card">
       <app-state
@@ -68,7 +57,7 @@
             <h2>Fleet status</h2>
             <p>Vehicles by current status</p>
           </div>
-          <a class="button button-secondary" routerLink="/fleet/vehicles">View fleet</a>
+          <a mat-stroked-button routerLink="/fleet/vehicles">View fleet</a>
         </header>
         <div class="card-padding chart-content">
           @let vehicleData = vehicles();
@@ -94,8 +83,9 @@
         <header class="card-header">
           <div>
             <h2>Driver status</h2>
-            <p>Driver availability and assignments</p>
+            <p>Current availability</p>
           </div>
+          <a mat-stroked-button routerLink="/reports/driver-scores">Driver scores</a>
         </header>
         <div class="card-padding chart-content">
           @let driverData = drivers();
@@ -118,14 +108,18 @@
         </div>
       </section>
     </div>
+  }
 
+  <app-maintenance-predictions *appHasPermission="maintenanceAccess" />
+
+  @if (ops()) {
     <section class="card">
       <header class="card-header">
         <div>
           <h2>Recent trips</h2>
           <p>Most recently created trips</p>
         </div>
-        <a class="button button-secondary" routerLink="/dispatch/trips">View all trips</a>
+        <a mat-stroked-button routerLink="/dispatch/trips">View all trips</a>
       </header>
       @let recentData = recent();
       @if (!recentData || recentData.state === 'loading') {
@@ -157,7 +151,7 @@
           <h2>Monthly finances</h2>
           <p>Revenue, expenses, and profit from completed trips</p>
         </div>
-        <a class="button button-secondary" routerLink="/reports/monthly-profit"
+        <a mat-stroked-button routerLink="/reports/monthly-profit"
           >View financial report</a
         >
       </header>
@@ -173,6 +167,9 @@
           (retry)="reload()"
         />
       } @else {
+        @if (financeRows().length) {
+          <app-finance-trend class="card-padding" [rows]="financeRows()" [series]="financeSeries" label="Monthly revenue, expenses, and profit" />
+        }
         <app-table
           label="Monthly finances"
           [rows]="financeRows()"
@@ -181,5 +178,12 @@
         />
       }
     </section>
+
+    @if (performance(); as kpis) {
+      <section class="kpi-grid" aria-label="Fleet performance">
+        <app-metric-card icon="speed" label="Fleet utilization" [value]="format(kpis.fleetUtilizationPercentage, utilization)" note="Vehicles on trip as a share of registered vehicles" />
+        <app-metric-card icon="local_gas_station" label="Average fuel efficiency" [value]="kpis.averageMileage === null ? '—' : format(kpis.averageMileage) + ' km/L'" note="Recorded fuel and trip distance" />
+      </section>
+    }
   }
 </div>

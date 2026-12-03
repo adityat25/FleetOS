@@ -1,85 +1,20 @@
 import { provideHttpClient, withInterceptors, withNoXsrfProtection } from '@angular/common/http';
-import { ApplicationConfig } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer } from '@angular/core';
+import { MatIconRegistry } from '@angular/material/icon';
 import { provideRouter, withInMemoryScrolling } from '@angular/router';
-import {
-  LucideArrowDown,
-  LucideArrowUp,
-  LucideArrowUpDown,
-  LucideBuilding,
-  LucideCalendarDays,
-  LucideCarFront,
-  LucideChartNoAxesColumnIncreasing,
-  LucideChevronDown,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideCircleExclamationPoint,
-  LucideEye,
-  LucideEyeOff,
-  LucideInbox,
-  LucideLayoutDashboard,
-  LucideLogOut,
-  LucideMenu,
-  LucidePanelLeftClose,
-  LucidePanelLeftOpen,
-  LucidePencil,
-  LucidePlus,
-  LucideReceiptText,
-  LucideRoute,
-  LucideSearch,
-  LucideSend,
-  LucideSettings,
-  LucideShield,
-  LucideSparkles,
-  LucideUserRound,
-  LucideUsers,
-  LucideWallet,
-  LucideWrench,
-  LucideX,
-  provideLucideIcons,
-} from '@lucide/angular';
 import { routes } from './app.routes';
 import { sessionInterceptor } from './core/session';
+import { ThemeService } from './core/theme';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    provideAppInitializer(() => {
+      inject(ThemeService);
+      inject(MatIconRegistry).setDefaultFontSetClass('material-symbols-outlined', 'mat-ligature-font');
+    }),
     provideRouter(
       routes,
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' }),
-    ),
-    provideLucideIcons(
-      LucideArrowDown,
-      LucideArrowUp,
-      LucideArrowUpDown,
-      LucideBuilding,
-      LucideCalendarDays,
-      LucideCarFront,
-      LucideChartNoAxesColumnIncreasing,
-      LucideChevronDown,
-      LucideChevronLeft,
-      LucideChevronRight,
-      LucideCircleExclamationPoint,
-      LucideEye,
-      LucideEyeOff,
-      LucideInbox,
-      LucideLayoutDashboard,
-      LucideLogOut,
-      LucideMenu,
-      LucidePanelLeftClose,
-      LucidePanelLeftOpen,
-      LucidePencil,
-      LucidePlus,
-      LucideReceiptText,
-      LucideRoute,
-      LucideSearch,
-      LucideSend,
-      LucideSettings,
-      LucideShield,
-      LucideSparkles,
-      LucideUserRound,
-      LucideUsers,
-      LucideWallet,
-      LucideWrench,
-      LucideX,
     ),
     // SessionService sends the ASP.NET antiforgery header for cookie-based auth requests.
     provideHttpClient(withNoXsrfProtection(), withInterceptors([sessionInterceptor])),

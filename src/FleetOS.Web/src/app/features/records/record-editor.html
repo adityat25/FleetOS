@@ -1,5 +1,5 @@
 <app-page-header [title]="heading()">
-  <button type="button" class="button button-secondary" [disabled]="busy()" (click)="cancel()">
+  <button type="button" mat-stroked-button [disabled]="busy()" (click)="cancel()">
     Back
   </button>
 </app-page-header>
@@ -10,7 +10,7 @@
   } @else if (data.state === 'error') {
     @if (missingRecord(data.cause)) {
       <app-state title="Record not found"
-        ><a class="button button-secondary" [routerLink]="base">Return to list</a></app-state
+        ><a mat-stroked-button [routerLink]="base">Return to list</a></app-state
       >
     } @else {
       <app-state

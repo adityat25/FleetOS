@@ -2,143 +2,151 @@
   @if (error(); as failure) {
     <p class="alert alert-error" role="alert">{{ failure.message }}</p>
   }
-  <fieldset class="form-grid fieldset-reset" [disabled]="busy()">
+  <fieldset class="form-grid fieldset-reset" [disabled]="busy()" [attr.inert]="busy() ? '' : null">
     @for (field of fields(); track field.key) {
       @let control = form.controls[field.key];
       @let id = formId() + '-' + field.key;
       @let message = fieldMessage(field);
       @if (control.enabled) {
+        @let isRequired = required(field);
         <div class="field" [class.field-wide]="field.wide">
-          <label [attr.for]="id"
-            >{{ field.label }}
-            @if (required(field)) {
-              <span class="required" aria-hidden="true">*</span>
-            }
-          </label>
-          @switch (field.kind) {
-            @case ('reference') {
-              <app-reference-picker
-                [id]="id"
-                [label]="field.label"
-                [reference]="field.reference!"
-                [value]="referenceValue(field.key)"
-                [selectedLabel]="selectedLabel(field)"
-                [disabled]="busy()"
-                [invalid]="!!message"
-                [describedBy]="message ? id + '-error' : null"
-                (optionChange)="choose(field, $event)"
-              />
-            }
-            @case ('references') {
-              <app-reference-picker
-                [id]="id"
-                [label]="field.label"
-                [reference]="field.reference!"
-                [excludedIds]="selectedIds(field)"
-                [disabled]="busy()"
-                [invalid]="!!message"
-                [describedBy]="message ? id + '-error' : null"
-                (optionChange)="choose(field, $event)"
-              />
-              @if (selections()[field.key]?.length) {
-                <div
-                  class="cluster"
-                  role="group"
-                  [attr.aria-label]="'Selected ' + field.label.toLowerCase()"
-                >
-                  @for (item of selections()[field.key]; track item.id) {
-                    <button
-                      class="button button-secondary"
-                      type="button"
-                      [disabled]="busy()"
-                      [attr.aria-label]="'Remove ' + item.label"
-                      (click)="remove(field, item.id)"
-                    >
-                      {{ item.label }} <span aria-hidden="true">×</span>
-                    </button>
-                  }
-                </div>
+          @if (field.kind === 'reference' || field.kind === 'references') {
+            <label [attr.id]="id + '-label'" [attr.for]="id">
+              {{ field.label }}
+              @if (isRequired) {
+                <span class="required" aria-hidden="true">*</span>
               }
-            }
-            @case ('select') {
-              <select
-                [id]="id"
-                class="control"
-                [formControl]="control"
-                [required]="required(field)"
-                [attr.aria-invalid]="!!message"
-                [attr.aria-describedby]="message ? id + '-error' : null"
-              >
-                <option [ngValue]="null">Select {{ field.label.toLowerCase() }}</option>
-                @for (option of field.options; track option.value) {
-                  <option [ngValue]="option.value">{{ option.label }}</option>
+            </label>
+            <app-reference-picker
+              [id]="id"
+              [label]="field.label"
+              [reference]="field.reference!"
+              [value]="referenceValue(field.key)"
+              [selectedLabel]="selectedLabel(field)"
+              [excludedIds]="selectedIds(field)"
+              [disabled]="busy()"
+              [invalid]="!!message"
+              [describedBy]="message ? id + '-error' : null"
+              (optionChange)="choose(field, $event)"
+            />
+            @if (selections()[field.key]?.length) {
+              <div class="cluster" role="group" [attr.aria-label]="'Selected ' + field.label.toLowerCase()">
+                @for (item of selections()[field.key]; track item.id) {
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'Remove ' + item.label"
+                    (click)="remove(field, item.id)"
+                  >
+                    <mat-icon>close</mat-icon>
+                    {{ item.label }}
+                  </button>
                 }
-              </select>
+              </div>
             }
-            @case ('memo') {
-              <textarea
-                [id]="id"
-                class="control"
-                [formControl]="control"
-                [attr.maxlength]="field.max ?? null"
-                [attr.aria-invalid]="!!message"
-                [attr.aria-describedby]="message ? id + '-error' : null"
-              ></textarea>
+            @if (message) {
+              <span class="field-error" [id]="id + '-error'">{{ message }}</span>
             }
-            @case ('boolean') {
-              <select [id]="id" class="control" [formControl]="control">
-                <option [ngValue]="true">Yes</option>
-                <option [ngValue]="false">No</option>
-              </select>
+          } @else if (field.kind === 'boolean') {
+            <mat-checkbox [id]="id" [formControl]="control" [aria-describedby]="message ? id + '-error' : ''">
+              {{ field.label }}
+            </mat-checkbox>
+            @if (message) {
+              <span class="field-error" [id]="id + '-error'">{{ message }}</span>
             }
-            @case ('number') {
+          } @else if (field.kind === 'date') {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ field.label }}</mat-label>
               <input
+                matInput
+                [matDatepicker]="calendar"
                 [id]="id"
-                class="control"
-                type="number"
                 [formControl]="control"
-                [required]="required(field)"
-                [attr.min]="field.min ?? null"
-                [attr.step]="field.step ?? 'any'"
-                [attr.aria-invalid]="!!message"
-                [attr.aria-describedby]="message ? id + '-error' : null"
+                [required]="isRequired"
+                [errorStateMatcher]="errorMatchers[field.key]"
+                placeholder="DD/MM/YYYY"
               />
-            }
-            @default {
-              <input
-                [id]="id"
-                class="control"
-                [formControl]="control"
-                [required]="required(field)"
-                [type]="field.kind === 'datetime' ? 'datetime-local' : field.kind"
-                [attr.step]="field.kind === 'datetime' ? 1 : null"
-                [attr.maxlength]="field.max ?? null"
-                [attr.aria-invalid]="!!message"
-                [attr.aria-describedby]="message ? id + '-error' : null"
-              />
-            }
-          }
-          @if (message) {
-            <span class="field-error" [id]="id + '-error'">{{ message }}</span>
+              <mat-datepicker-toggle matIconSuffix [for]="calendar" />
+              <mat-datepicker #calendar [touchUi]="viewport.mobile()" />
+              @if (message) {
+                <mat-error>{{ message }}</mat-error>
+              }
+            </mat-form-field>
+          } @else {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ field.label }}</mat-label>
+              @switch (field.kind) {
+                @case ('select') {
+                  <mat-select
+                    [id]="id"
+                    [formControl]="control"
+                    [required]="isRequired"
+                    [errorStateMatcher]="errorMatchers[field.key]"
+                  >
+                    @if (!isRequired) {
+                      <mat-option [value]="null">None</mat-option>
+                    }
+                    @for (option of field.options; track option.value) {
+                      <mat-option [value]="option.value">{{ option.label }}</mat-option>
+                    }
+                  </mat-select>
+                }
+                @case ('memo') {
+                  <textarea
+                    matInput
+                    [id]="id"
+                    [formControl]="control"
+                    [required]="isRequired"
+                    [attr.maxlength]="field.max ?? null"
+                    [errorStateMatcher]="errorMatchers[field.key]"
+                  ></textarea>
+                }
+                @case ('number') {
+                  <input
+                    matInput
+                    [id]="id"
+                    type="number"
+                    [formControl]="control"
+                    [required]="isRequired"
+                    [attr.min]="field.min ?? null"
+                    [attr.step]="field.step ?? 'any'"
+                    [attr.inputmode]="field.step === 1 ? 'numeric' : 'decimal'"
+                    [errorStateMatcher]="errorMatchers[field.key]"
+                  />
+                }
+                @default {
+                  <input
+                    matInput
+                    [id]="id"
+                    [formControl]="control"
+                    [required]="isRequired"
+                    [type]="field.kind === 'datetime' ? 'datetime-local' : field.kind"
+                    [attr.step]="field.kind === 'datetime' ? 1 : null"
+                    [attr.maxlength]="field.max ?? null"
+                    [errorStateMatcher]="errorMatchers[field.key]"
+                  />
+                }
+              }
+              @if (message) {
+                <mat-error>{{ message }}</mat-error>
+              }
+            </mat-form-field>
           }
         </div>
       }
     }
   </fieldset>
-  <div class="form-actions">
-    <button
-      class="button button-secondary"
-      type="button"
-      [disabled]="busy()"
-      (click)="cancelled.emit()"
-    >
-      Cancel
-    </button>
-    <button class="button" type="submit" [disabled]="busy()">
+  <div class="form-actions record-form-actions">
+    <button mat-stroked-button type="button" [disabled]="busy()" (click)="cancelled.emit()">Cancel</button>
+    <button mat-flat-button type="submit" [disabled]="busy()">
       @if (busy()) {
-        <span class="spinner" aria-hidden="true"></span>
+        <span class="inline-flex items-center gap-2">
+          <mat-spinner [diameter]="16" aria-hidden="true" /> Saving…
+        </span>
+      } @else {
+        {{ submitLabel() }}
       }
-      {{ busy() ? 'Saving…' : submitLabel() }}
     </button>
   </div>
 </form>

@@ -23,29 +23,12 @@ import {
   tap,
   throwError,
 } from 'rxjs';
-import type { Permission, Role } from './access';
-
-export interface StaffIdentity {
-  id: string;
-  email: string;
-  roleId: string;
-  role: Role;
-  permissions: readonly Permission[];
-}
-
-type SessionStatus = 'authenticated' | 'anonymous' | 'unavailable';
-interface AccessToken {
-  accessToken: string;
-  expiresAt: string;
-  sessionId: string;
-  activityRefreshAfterSeconds?: number | null;
-  permissions?: readonly Permission[];
-}
-
-interface AuthRequestSettings {
-  token: string;
-  refreshUrl: string;
-}
+import type {
+  AccessToken,
+  AuthRequestSettings,
+  SessionStatus,
+  StaffIdentity,
+} from './models/session.model';
 
 const authRequest = new HttpContextToken(() => false);
 const authContext = () => new HttpContext().set(authRequest, true);

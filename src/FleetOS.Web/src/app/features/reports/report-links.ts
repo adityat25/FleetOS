@@ -44,4 +44,3 @@ export const reportLinks = [
     endpoint: 'dashboard/revenue-chart',
   },
 ] as const;
-export type Report = (typeof reportLinks)[number];

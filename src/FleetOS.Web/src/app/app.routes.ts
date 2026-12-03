@@ -1,13 +1,8 @@
 import { inject } from '@angular/core';
 import { CanDeactivateFn, RedirectFunction, Router, Routes } from '@angular/router';
 import { map } from 'rxjs';
-import {
-  Authorization,
-  permission,
-  Permission,
-  requireAccess,
-  requireSession,
-} from './core/access';
+import { Authorization, permission, requireAccess, requireSession } from './core/access';
+import type { ResourceLink } from './core/models/navigation.model';
 import { adminAccess, copilotAccess, resourceGroups, resourceLinks } from './core/navigation';
 import { SessionService } from './core/session';
 import type { RecordEditor } from './features/records/record-editor';
@@ -20,7 +15,7 @@ const editor = () =>
 const authPage = () => import('./auth/auth-page').then((module) => module.AuthPage);
 
 function firstAllowed(
-  choices: readonly { key: string; permission: Permission }[],
+  choices: readonly Pick<ResourceLink, 'key' | 'permission'>[],
   parent: string,
 ): RedirectFunction {
   return () => {

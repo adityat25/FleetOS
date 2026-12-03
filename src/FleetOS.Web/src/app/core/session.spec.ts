@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Authorization, permission } from './access';
-import { SessionService, StaffIdentity, sessionInterceptor } from './session';
+import type { StaffIdentity } from './models/session.model';
+import { SessionService, sessionInterceptor } from './session';
 
 const viewer: StaffIdentity = {
   id: 'staff-id',

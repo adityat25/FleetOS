@@ -1,21 +1,19 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { LucideDynamicIcon } from '@lucide/angular';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { finalize } from 'rxjs';
 import { Api, readError } from '../../core/api';
 import { PageHeader, State } from '../../shared/ui';
-
-interface Exchange {
-  id: number;
-  prompt: string;
-  answer?: string;
-  error?: string;
-}
+import type { Exchange } from './models/copilot.model';
 
 @Component({
   selector: 'app-copilot',
-  imports: [LucideDynamicIcon, PageHeader, ReactiveFormsModule, State],
+  imports: [MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressBarModule, PageHeader, ReactiveFormsModule, State],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header title="Fleet Copilot" description="Ask for help with fleet operations." />
@@ -46,17 +44,16 @@ interface Exchange {
         }
       </div>
       <form class="stack" (submit)="$event.preventDefault(); send()">
-        <div class="field">
-          <label for="copilot-prompt">Your question</label>
-          <textarea id="copilot-prompt" class="control" [formControl]="prompt" required></textarea>
-        </div>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Your question</mat-label>
+          <textarea matInput id="copilot-prompt" rows="3" [formControl]="prompt" required></textarea>
+        </mat-form-field>
+        @if (busy()) {
+          <mat-progress-bar mode="indeterminate" aria-label="Waiting for Copilot" />
+        }
         <div class="form-actions">
-          <button class="button" type="submit" [disabled]="busy() || !prompt.value.trim()">
-            @if (busy()) {
-              <span class="spinner" aria-hidden="true"></span>
-            } @else {
-              <svg class="ui-icon" lucideIcon="send" [size]="17" aria-hidden="true" />
-            }
+          <button mat-flat-button type="submit" [disabled]="busy() || !prompt.value.trim()">
+            <mat-icon aria-hidden="true">send</mat-icon>
             {{ busy() ? 'Waiting for reply…' : 'Send question' }}
           </button>
         </div>

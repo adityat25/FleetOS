@@ -1,0 +1,143 @@
+@use '../../styles/breakpoints' as breakpoints;
+
+:host {
+  display: block;
+}
+
+.auth-layout {
+  display: grid;
+  min-block-size: 100dvh;
+  background: var(--color-background);
+}
+
+.auth-main {
+  --auth-gutter: var(--layout-gutter);
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  gap: var(--space-6);
+  min-inline-size: 0;
+  padding-block: max(var(--space-5), env(safe-area-inset-top))
+    max(var(--space-5), env(safe-area-inset-bottom));
+  padding-inline: max(var(--auth-gutter), env(safe-area-inset-left))
+    max(var(--auth-gutter), env(safe-area-inset-right));
+  background: var(--color-surface);
+}
+
+.auth-top {
+  min-block-size: var(--control-height);
+}
+
+.auth-form {
+  align-self: center;
+  justify-self: center;
+  inline-size: min(100%, 25rem);
+  min-inline-size: 0;
+  gap: var(--space-5);
+}
+
+.auth-intro h1 {
+  font-size: var(--text-2xl);
+}
+
+.auth-intro p {
+  margin-block-start: var(--space-2);
+}
+
+.auth-fields {
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.auth-fields mat-form-field {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.auth-password-toggle,
+.auth-submit {
+  min-block-size: var(--control-height);
+}
+
+.auth-password-toggle {
+  min-inline-size: var(--control-height);
+}
+
+.auth-submit {
+  inline-size: 100%;
+}
+
+.auth-submit mat-spinner {
+  --mat-progress-spinner-active-indicator-color: currentColor;
+}
+
+.auth-help a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  font-weight: 600;
+}
+
+.auth-footer {
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+}
+
+.auth-art {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: end;
+  min-inline-size: 0;
+  margin: var(--space-4) var(--space-4) var(--space-4) 0;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-sidebar);
+  color: var(--color-photo-text);
+}
+
+.auth-art img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.auth-art::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, var(--color-photo-overlay), transparent 68%);
+  content: '';
+}
+
+.auth-art-copy {
+  max-inline-size: 35rem;
+  padding: clamp(var(--space-6), 4vw, var(--space-12));
+}
+
+.auth-art-copy h2 {
+  font-size: var(--text-3xl);
+}
+
+.auth-art-copy p {
+  margin-block-start: var(--space-2);
+}
+
+@media (min-width: breakpoints.$md) {
+  .auth-layout {
+    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1fr);
+    background: var(--color-surface);
+  }
+
+  .auth-main {
+    --auth-gutter: clamp(var(--space-6), 4vw, var(--space-16));
+    padding-block: max(var(--space-7), env(safe-area-inset-top))
+      max(var(--space-7), env(safe-area-inset-bottom));
+  }
+
+  .auth-form {
+    gap: var(--space-6);
+  }
+}

@@ -1,21 +1,20 @@
 import { permission } from '../../core/access';
-import { ResourceKey } from '../../core/navigation';
+import type { ResourceKey } from '../../core/models/navigation.model';
 import { column as c, options } from '../../shared/records';
 import { billingRecords } from './catalog-billing';
-import { fleetRecords, vehicleTypes } from './catalog-fleet';
 import {
   datetime,
-  Field,
   field,
   memo,
   money,
   number,
   optional,
-  RecordConfig,
   reference,
   select,
   text,
-} from './catalog-types';
+} from './catalog-fields';
+import { fleetRecords, vehicleTypes } from './catalog-fleet';
+import type { Field, RecordConfig } from './models/record-catalog.model';
 
 export const tripStatus = options('Planned', 'In transit', 'Completed', 'Cancelled');
 export const weightUnit = options('Kilograms', 'Tonnes');

@@ -1,16 +1,15 @@
 <app-page-header title="Reports" description="Analyse fleet performance and financial activity." />
-<nav class="section-tabs" aria-label="Available reports">
+<nav mat-tab-nav-bar [tabPanel]="reportPanel" class="mb-4" aria-label="Available reports">
   @for (item of reports; track item.key) {
     <a
       [routerLink]="['/reports', item.key]"
-      routerLinkActive="active"
-      ariaCurrentWhenActive="page"
-      class="button button-quiet tab"
+      mat-tab-link
+      [active]="item.key === report.key"
       >{{ item.title }}</a
     >
   }
 </nav>
-<div class="stack">
+<mat-tab-nav-panel #reportPanel class="stack">
   @let data = state();
   @if (
     data &&
@@ -18,19 +17,19 @@
     data.data.length &&
     (report.key === 'revenue' || report.key === 'monthly-profit')
   ) {
-    <app-revenue-chart
-      [rows]="data.data"
-      [valueKey]="report.key === 'revenue' ? 'amount' : 'revenue'"
-    />
+    <section class="card card-padding stack" aria-label="Monthly trend">
+      <header class="card-title">
+        <h2>{{ report.key === 'revenue' ? 'Monthly revenue' : 'Monthly finances' }}</h2>
+        <p>{{ data.data.length > 6 ? 6 : data.data.length }} most recent reporting months</p>
+      </header>
+      <app-finance-trend [rows]="data.data" [series]="series" [label]="report.title + ' by month'" />
+    </section>
   }
 
   @if (report.key === 'fleet-kpis' && data && data.state === 'ready' && data.data[0]; as row) {
     <section class="kpi-grid" aria-label="Fleet KPIs">
       @for (column of columns; track column.key) {
-        <article class="card kpi-card">
-          <h2 class="kpi-label">{{ column.label }}</h2>
-          <p class="kpi-value">{{ format(row[column.key], column) }}</p>
-        </article>
+        <app-metric-card [label]="column.label" [value]="format(row[column.key], column)" />
       }
     </section>
   } @else {
@@ -51,18 +50,17 @@
       } @else {
         @if (data.data.length) {
           <div class="table-tools">
-            <div class="control-with-icon">
-              <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
-              <label class="sr-only" for="report-search">Search report</label>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Search report</mat-label>
+              <mat-icon matPrefix aria-hidden="true">search</mat-icon>
               <input
+                matInput
                 #searchBox
                 id="report-search"
-                class="control"
                 type="search"
-                placeholder="Search report…"
                 (input)="search.set(searchBox.value)"
               />
-            </div>
+            </mat-form-field>
           </div>
         }
         <app-table
@@ -76,4 +74,4 @@
       }
     </section>
   }
-</div>
+</mat-tab-nav-panel>

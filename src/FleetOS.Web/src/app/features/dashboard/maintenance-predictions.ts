@@ -1,26 +1,19 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { switchMap } from 'rxjs';
 import { Api } from '../../core/api';
-import { load } from '../../core/load-state';
-import { column, DataRow } from '../../shared/records';
+import { load, retainWhileLoading } from '../../core/load-state';
+import type { DataRow } from '../../shared/models/records.model';
+import { column } from '../../shared/records';
 import { Pagination, Table } from '../../shared/table';
 import { Loading, State } from '../../shared/ui';
-
-interface MaintenancePrediction {
-  vehicleId: string;
-  vehicleNumber: string;
-  predictedServiceDate: string;
-  riskScore: number;
-  predictionReason: string;
-  estimatedRemainingKm: number;
-  generatedAt: string;
-}
+import type { MaintenancePrediction } from './models/maintenance-prediction.model';
 
 @Component({
   selector: 'app-maintenance-predictions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Loading, Pagination, State, Table],
+  imports: [Loading, MatProgressBarModule, Pagination, State, Table],
   styles: ':host { display: block; min-inline-size: 0; }',
   template: `
     <section class="card" aria-labelledby="maintenance-predictions-title">
@@ -31,9 +24,8 @@ interface MaintenancePrediction {
         </div>
       </header>
       @let data = predictions();
-      @if (!data || data.state === 'loading') {
-        <app-loading label="Loading maintenance predictions" />
-      } @else if (data.state === 'error') {
+      @let visiblePage = page();
+      @if (data && data.state === 'error') {
         <app-state
           kind="error"
           title="Maintenance predictions unavailable"
@@ -41,7 +33,12 @@ interface MaintenancePrediction {
           [retryable]="true"
           (retry)="reload()"
         />
+      } @else if (!visiblePage) {
+        <app-loading label="Loading maintenance predictions" />
       } @else {
+        @if (data?.state === 'loading') {
+          <mat-progress-bar mode="indeterminate" aria-label="Updating maintenance predictions" />
+        }
         <app-table
           label="Vehicle maintenance predictions"
           [rows]="rows()"
@@ -50,9 +47,9 @@ interface MaintenancePrediction {
           [sortable]="false"
           emptyMessage="Predictions appear after the maintenance job processes vehicles with odometer readings."
         />
-        @if (data.data.totalRecords || data.data.pageNumber > 1) {
+        @if (visiblePage.totalRecords || visiblePage.pageNumber > 1) {
           <app-pagination
-            [page]="data.data"
+            [page]="visiblePage"
             (pageChange)="go($event)"
             (sizeChange)="resize($event)"
           />
@@ -78,16 +75,14 @@ export class MaintenancePredictions {
     ),
   );
 
-  protected readonly rows = computed<readonly DataRow[]>(() => {
-    const data = this.predictions();
-    return data?.state === 'ready'
-      ? data.data.items.map((prediction) => ({
-          ...prediction,
-          id: prediction.vehicleId,
-          predictionReason: prediction.predictionReason.trim() || 'No concerns flagged.',
-        }))
-      : [];
-  });
+  protected readonly page = retainWhileLoading(this.predictions);
+  protected readonly rows = computed<readonly DataRow[]>(() =>
+    this.page()?.items.map((prediction) => ({
+      ...prediction,
+      id: prediction.vehicleId,
+      predictionReason: prediction.predictionReason.trim() || 'No concerns flagged.',
+    })) ?? [],
+  );
 
   protected readonly columns = [
     column('vehicleNumber', 'Vehicle'),

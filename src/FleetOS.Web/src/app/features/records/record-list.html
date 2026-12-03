@@ -1,107 +1,115 @@
-<app-page-header [title]="resource.title" [description]="resource.description">
-  <a *appHasPermission="write" class="button" [routerLink]="[base, 'new']">
-    <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> Add
-    {{ resource.singular.toLowerCase() }}
+﻿<app-page-header [title]="resource.title" [description]="resource.description">
+  <a *appHasPermission="write" mat-flat-button [routerLink]="[base, 'new']">
+    <mat-icon>add</mat-icon>
+    Add {{ resource.singular.toLowerCase() }}
   </a>
 </app-page-header>
 @if (siblings().length > 1) {
-  <nav class="section-tabs" [attr.aria-label]="resource.group + ' sections'">
+  <nav mat-tab-nav-bar [tabPanel]="recordsPanel" [attr.aria-label]="resource.group + ' sections'">
     @for (item of siblings(); track item.key) {
       <a
-        class="button button-quiet tab"
+        mat-tab-link
         [routerLink]="['/', item.group, item.key]"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        >{{ item.title }}</a
-      >
+        routerLinkActive
+        #activeLink="routerLinkActive"
+        [active]="activeLink.isActive"
+      >{{ item.title }}</a>
     }
   </nav>
 }
-@if (tripId(); as trip) {
-  <div class="cluster trip-scope">
-    <span class="small muted">Showing records for one trip</span>
-    <a class="button button-quiet" [routerLink]="base" (click)="go(1)">Clear trip filter</a>
-    @if (canReadTrip) {
-      <a class="button button-quiet" [routerLink]="['/dispatch/trips', trip]">Trip details</a>
-    }
-  </div>
-}
-<section class="card" [attr.aria-label]="resource.title">
-  <div class="table-tools">
-    <div class="control-with-icon">
-      <label for="record-search" class="sr-only">{{
-        vehicleRegister ? 'Search vehicles' : 'Search this page'
-      }}</label>
-      <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
-      <input
-        #searchBox
-        id="record-search"
-        type="search"
-        class="control"
-        [placeholder]="vehicleRegister ? 'Search vehicles…' : 'Search this page…'"
-        maxlength="100"
-        [value]="search()"
-        (input)="setSearch(searchBox.value)"
-      />
+<mat-tab-nav-panel #recordsPanel class="block">
+  @if (tripId(); as trip) {
+    <div class="cluster trip-scope">
+      <span class="small muted">Showing records for one trip</span>
+      <a mat-button [routerLink]="base" (click)="go(1)">Clear trip filter</a>
+      @if (canReadTrip) {
+        <a mat-button [routerLink]="['/dispatch/trips', trip]">Trip details</a>
+      }
     </div>
-    @if (vehicleRegister) {
-      <div class="field">
-        <label for="vehicle-type-filter" class="sr-only">Filter by vehicle type</label>
-        <select
-          #typeBox
-          id="vehicle-type-filter"
-          class="control"
-          [value]="vehicleType()"
-          (change)="setVehicleType(typeBox.value)"
-        >
-          <option value="">All vehicle types</option>
-          @for (type of vehicleTypes; track type.value) {
-            <option [value]="type.value">{{ type.label }}</option>
-          }
-        </select>
-      </div>
-    }
-    @if (filterColumn; as filterColumn) {
-      <div class="field">
-        <label for="record-filter" class="sr-only">Filter by {{ filterColumn.label }}</label>
-        <select
-          #filterBox
-          id="record-filter"
-          class="control"
-          [value]="status()"
-          (change)="status.set(filterBox.value)"
-        >
-          <option value="">All {{ filterColumn.label.toLowerCase() }} values</option>
-          @for (option of filterColumn.options; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
-          }
-        </select>
-      </div>
-    }
-  </div>
-
-  @let data = state();
-  @if (!data || data.state === 'loading') {
-    <app-loading />
-  } @else if (data.state === 'error') {
-    <app-state
-      title="Unable to load records"
-      [message]="data.error"
-      kind="error"
-      [retryable]="true"
-      (retry)="retry()"
-    />
-  } @else if (vehicleRegister && !data.data.items.length && (search() || vehicleType())) {
-    <app-state title="No matching vehicles" message="Try a different search or vehicle type." />
-  } @else {
-    <app-table
-      [label]="resource.title"
-      [rows]="data.data.items"
-      [columns]="columns()"
-      [detailsBase]="base"
-      [search]="vehicleRegister ? '' : search()"
-      [filter]="filter()"
-    />
-    <app-pagination [page]="data.data" (pageChange)="go($event)" (sizeChange)="resize($event)" />
   }
-</section>
+  <section class="card" [attr.aria-label]="resource.title">
+    <div class="record-filters flex flex-wrap items-start gap-3">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ vehicleRegister ? 'Search vehicles' : 'Search this page' }}</mat-label>
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          #searchBox
+          matInput
+          id="record-search"
+          type="search"
+          maxlength="100"
+          [value]="search()"
+          (input)="setSearch(searchBox.value)"
+        />
+      </mat-form-field>
+      @if (vehicleRegister) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Vehicle type</mat-label>
+          <mat-select
+            id="vehicle-type-filter"
+            [value]="vehicleType()"
+            (selectionChange)="setVehicleType($event.value)"
+          >
+            <mat-option value="">All vehicle types</mat-option>
+            @for (type of vehicleTypes; track type.value) {
+              <mat-option [value]="'' + type.value">{{ type.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+      @if (filterColumn; as filterColumn) {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ filterColumn.label }}</mat-label>
+          <mat-select id="record-filter" [value]="status()" (selectionChange)="status.set($event.value)">
+            <mat-option value="">All {{ filterColumn.label.toLowerCase() }} values</mat-option>
+            @for (option of filterColumn.options; track option.value) {
+              <mat-option [value]="'' + option.value">{{ option.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+    </div>
+
+    @let data = state();
+  @let visiblePage = page();
+  @if (data && data.state === 'error') {
+      <app-state
+        title="Unable to load records"
+        [message]="data.error"
+        kind="error"
+        [retryable]="true"
+        (retry)="retry()"
+      />
+  } @else if (!visiblePage) {
+    <app-loading />
+  } @else if (data?.state === 'ready' && vehicleRegister && !visiblePage.items.length && (search() || vehicleType())) {
+      <app-state title="No matching vehicles" message="Try a different search or vehicle type." />
+    } @else {
+    @if (data?.state === 'loading') {
+      <mat-progress-bar mode="indeterminate" aria-label="Updating records" />
+    }
+      <app-table
+        [label]="resource.title"
+      [rows]="visiblePage.items"
+        [columns]="columns()"
+        [detailsBase]="base"
+        [compactDetails]="true"
+        [search]="vehicleRegister ? '' : search()"
+        [filter]="filter()"
+        [actions]="showActions() ? rowActions : null"
+      />
+    <app-pagination [page]="visiblePage" (pageChange)="go($event)" (sizeChange)="resize($event)" />
+    }
+  </section>
+</mat-tab-nav-panel>
+
+<ng-template #rowActions let-row>
+  @if (!config.canEdit || config.canEdit(row)) {
+    <a
+      mat-icon-button
+      [routerLink]="[base, row.id, 'edit']"
+      [matTooltip]="'Edit ' + resource.singular.toLowerCase()"
+      [attr.aria-label]="'Edit ' + resource.singular.toLowerCase()"
+    ><mat-icon>edit</mat-icon></a>
+  }
+</ng-template>

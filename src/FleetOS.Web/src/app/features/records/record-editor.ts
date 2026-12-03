@@ -8,20 +8,24 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { finalize, map, of, switchMap } from 'rxjs';
-import { Api, ApiError, missingRecord, readError } from '../../core/api';
+import { Api, missingRecord, readError } from '../../core/api';
 import { load } from '../../core/load-state';
-import { ResourceKey, ResourceLink } from '../../core/navigation';
+import type { ApiError } from '../../core/models/api.model';
 import { SessionService } from '../../core/session';
-import { DataRow, guid, recordPath } from '../../shared/records';
+import type { DataRow } from '../../shared/models/records.model';
+import { guid, recordPath } from '../../shared/records';
 import { Loading, Notifications, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
-import { RecordForm, RecordPayload } from './record-form';
+import type { RecordResource } from './models/record-catalog.model';
+import type { RecordPayload, RecordSaveResponse } from './models/record-form.model';
+import { RecordForm } from './record-form';
 
 @Component({
   selector: 'app-record-editor',
-  imports: [Loading, PageHeader, RecordForm, RouterLink, State],
+  imports: [Loading, MatButtonModule, PageHeader, RecordForm, RouterLink, State],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './record-editor.html',
   host: { '(window:beforeunload)': 'beforeUnload($event)' },
@@ -34,10 +38,8 @@ export class RecordEditor {
   private readonly notifications = inject(Notifications);
   private readonly session = inject(SessionService);
   private readonly editor = viewChild(RecordForm);
-  protected readonly resource = this.route.snapshot.data['resource'] as ResourceLink & {
-    group: string;
-  };
-  protected readonly config = catalog[this.resource.key as ResourceKey];
+  protected readonly resource = this.route.snapshot.data['resource'] as RecordResource;
+  protected readonly config = catalog[this.resource.key];
   protected readonly base = '/' + this.resource.group + '/' + this.resource.key;
   private readonly endpoint = this.resource.endpoint ?? this.resource.key;
   protected readonly id = toSignal(this.route.paramMap.pipe(map((params) => params.get('id'))), {
@@ -88,7 +90,7 @@ export class RecordEditor {
     this.error.set(null);
     const id = this.id();
     this.api
-      .send<{ data?: string | { id?: string } }>(
+      .send<RecordSaveResponse>(
         id ? 'PUT' : 'POST',
         recordPath(this.endpoint, id ?? undefined),
         payload,

@@ -1,37 +1,54 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
+  ElementRef,
   inject,
+  Injector,
   input,
   output,
   signal,
 } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { LucideDynamicIcon } from '@lucide/angular';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatListModule } from '@angular/material/list';
 import { map, of, switchMap, timer } from 'rxjs';
 import { Authorization, permission } from '../../core/access';
 import { Api } from '../../core/api';
 import { load } from '../../core/load-state';
 import { resourceLinks } from '../../core/navigation';
-import { DataRow, valueLabel } from '../../shared/records';
+import type { DataRow } from '../../shared/models/records.model';
+import { valueLabel } from '../../shared/records';
 import { Loading, State } from '../../shared/ui';
-import { Reference, ReferenceItem } from './catalog-types';
-
-interface LookupPage {
-  items: readonly ReferenceItem[];
-  hasNext: boolean;
-}
+import type { LookupPage, Reference, ReferenceItem } from './models/record-reference.model';
 
 @Component({
   selector: 'app-reference-picker',
-  imports: [Loading, LucideDynamicIcon, State],
+  imports: [Loading, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatListModule, State],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reference-picker.html',
+  styles: `
+    .reference-options {
+      min-inline-size: 0;
+      padding: var(--space-3);
+      background: var(--color-subtle);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+    }
+    .reference-options mat-form-field { inline-size: 100%; }
+    .reference-trigger { max-inline-size: 100%; }
+    .reference-trigger span { white-space: normal; text-align: start; }
+  `,
 })
 export class ReferencePicker {
   private readonly api = inject(Api);
   private readonly auth = inject(Authorization);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   readonly reference = input.required<Reference>();
   readonly id = input.required<string>();
   readonly label = input.required<string>();
@@ -94,7 +111,29 @@ export class ReferencePicker {
   protected select(item: ReferenceItem | null): void {
     this.selection.set(item);
     this.optionChange.emit(item);
+    this.close();
+  }
+
+  protected toggle(): void {
+    if (this.open()) {
+      this.close();
+      return;
+    }
+    this.open.set(true);
+    afterNextRender(() => this.focus(this.id() + '-search'), { injector: this.injector });
+  }
+
+  protected close(event?: Event): void {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
     this.open.set(false);
+    this.focus(this.id());
+  }
+
+  private focus(id: string): void {
+    this.host.nativeElement.ownerDocument.getElementById(id)?.focus();
   }
 
   protected setSearch(value: string): void {

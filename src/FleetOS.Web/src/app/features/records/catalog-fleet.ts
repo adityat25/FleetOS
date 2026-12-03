@@ -2,17 +2,16 @@ import { column as c, options } from '../../shared/records';
 import {
   date,
   datetime,
-  Field,
   flag,
   memo,
   money,
   number,
   optional,
-  RecordConfig,
   reference,
   select,
   text,
-} from './catalog-types';
+} from './catalog-fields';
+import type { Field, RecordConfig } from './models/record-catalog.model';
 
 export const vehicleTypes = options('Truck', 'Van', 'Pickup', 'Car', 'Bus', 'Trailer', 'Container');
 

@@ -1,33 +1,26 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { finalize, switchMap } from 'rxjs';
-import { permission, Permission, Role } from '../../core/access';
+import { permission } from '../../core/access';
 import { Api, readError } from '../../core/api';
 import { load } from '../../core/load-state';
+import type { Permission } from '../../core/models/access.model';
 import { SessionService } from '../../core/session';
 import { Loading, Notifications, PageHeader, readableLabel, State } from '../../shared/ui';
-
-interface RoleProfile {
-  id: string;
-  name: Role;
-  permissions: readonly Permission[];
-  version: string | null;
-}
-
-interface RoleAccessData {
-  roles: readonly RoleProfile[];
-  permissions: readonly { key: Permission; label: string; description: string }[];
-  administrativePermission: Permission;
-}
+import type { RoleAccessData } from './models/role-access.model';
 
 @Component({
   selector: 'app-role-access',
-  imports: [Loading, PageHeader, State],
+  imports: [Loading, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatSelectModule, PageHeader, State],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './role-access.html',
   styles: `
-    .permission-option { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-3); align-items: start; }
-    .permission-option input { margin-block-start: 0.25em; }
+    .permission-option { display: block; padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+    .role-picker { max-inline-size: 24rem; inline-size: 100%; }
   `,
 })
 export class RoleAccess {

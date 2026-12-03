@@ -1,24 +1,41 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
+import { MatTabsModule } from '@angular/material/tabs';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
-import { LucideDynamicIcon } from '@lucide/angular';
 import { combineLatest, map, of, switchMap, timer } from 'rxjs';
 import { Authorization, HasPermission, permission } from '../../core/access';
-import { Api, Page } from '../../core/api';
-import { load } from '../../core/load-state';
-import { ResourceKey, ResourceLink, resourceLinks } from '../../core/navigation';
-import { DataRow, guid } from '../../shared/records';
+import { Api } from '../../core/api';
+import { load, retainWhileLoading } from '../../core/load-state';
+import type { Page } from '../../core/models/api.model';
+import { resourceLinks } from '../../core/navigation';
+import type { DataRow } from '../../shared/models/records.model';
+import { guid } from '../../shared/records';
 import { Pagination, Table } from '../../shared/table';
 import { Loading, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
 import { vehicleTypes } from './catalog-fleet';
+import type { RecordResource } from './models/record-catalog.model';
 
 @Component({
   selector: 'app-record-list',
   imports: [
     HasPermission,
     Loading,
-    LucideDynamicIcon,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressBarModule,
+    MatSelectModule,
+    MatTabsModule,
+    MatTooltipModule,
     PageHeader,
     Pagination,
     RouterLink,
@@ -28,17 +45,27 @@ import { vehicleTypes } from './catalog-fleet';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './record-list.html',
+  styles: `
+    .record-filters {
+      padding: var(--space-4) var(--space-5);
+      border-block-end: 1px solid var(--color-border);
+    }
+
+    .record-filters mat-form-field {
+      flex: 1 1 13rem;
+      min-inline-size: 0;
+    }
+  `,
 })
 export class RecordList {
   private readonly api = inject(Api);
   private readonly auth = inject(Authorization);
   private readonly route = inject(ActivatedRoute);
-  protected readonly resource = this.route.snapshot.data['resource'] as ResourceLink & {
-    group: string;
-  };
-  protected readonly config = catalog[this.resource.key as ResourceKey];
+  protected readonly resource = this.route.snapshot.data['resource'] as RecordResource;
+  protected readonly config = catalog[this.resource.key];
   protected readonly base = '/' + this.resource.group + '/' + this.resource.key;
   protected readonly write = this.config.write ?? permission.write;
+  protected readonly showActions = computed(() => !!this.config.edit && this.auth.has(this.write));
   protected readonly canReadTrip = this.auth.has(permission.read);
   protected readonly siblings = computed(() =>
     resourceLinks.filter(
@@ -105,13 +132,11 @@ export class RecordList {
     };
     return { state: 'ready' as const, data };
   });
+  protected readonly page = retainWhileLoading(this.state);
   protected readonly columns = computed(() => {
-    const state = this.state();
+    const rows = this.page()?.items;
     return this.config.columns.filter(
-      (column) =>
-        state?.state !== 'ready' ||
-        !state.data.items.length ||
-        state.data.items.some((row) => column.key in row),
+      (column) => !rows?.length || rows.some((row) => column.key in row),
     );
   });
 

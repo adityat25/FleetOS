@@ -1,13 +1,11 @@
-import { AccessRule, permission, Permission } from './access';
-
-export interface ResourceLink {
-  key: string;
-  title: string;
-  singular: string;
-  description: string;
-  permission: Permission;
-  endpoint?: string;
-}
+import { permission } from './access';
+import type { AccessRule } from './models/access.model';
+import type {
+  NavigationItem,
+  NavigationSection,
+  ResourceGroup,
+  ResourceLink,
+} from './models/navigation.model';
 
 const operations = permission.read;
 const billing = permission.billing;
@@ -192,14 +190,8 @@ export const resourceGroups = [
       },
     ],
   },
-] as const satisfies readonly {
-  key: string;
-  title: string;
-  icon: string;
-  resources: readonly ResourceLink[];
-}[];
+] as const satisfies readonly ResourceGroup[];
 
-export type ResourceKey = (typeof resourceGroups)[number]['resources'][number]['key'];
 export const resourceLinks = resourceGroups.flatMap((group) =>
   (group.resources as readonly ResourceLink[]).map((resource) => ({
     ...resource,
@@ -244,9 +236,9 @@ export const navSections = [
       { title: 'Fleet Copilot', icon: 'sparkles', path: '/copilot', access: copilotAccess },
     ],
   },
-];
+] satisfies readonly NavigationSection[];
 
-function groupItem(group: (typeof resourceGroups)[number]) {
+function groupItem(group: ResourceGroup): NavigationItem {
   return {
     title: group.title,
     icon: group.icon,

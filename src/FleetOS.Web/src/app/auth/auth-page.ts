@@ -9,18 +9,35 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LucideDynamicIcon } from '@lucide/angular';
 import { finalize } from 'rxjs';
 import { readError } from '../core/api';
 import { SessionService } from '../core/session';
+import { LayoutViewport } from '../layouts/responsive-layout';
+import { ThemeControl } from '../layouts/theme-control';
 import { Brand } from '../shared/ui';
 
 @Component({
   selector: 'app-auth-page',
-  imports: [Brand, LucideDynamicIcon, ReactiveFormsModule, RouterLink],
+  imports: [
+    Brand,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatProgressSpinnerModule,
+    ReactiveFormsModule,
+    RouterLink,
+    ThemeControl,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './auth-page.html',
+  styleUrl: './auth-page.scss',
 })
 export class AuthPage {
   private readonly session = inject(SessionService);
@@ -29,6 +46,7 @@ export class AuthPage {
   private readonly destroy = inject(DestroyRef);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly query = toSignal(this.route.queryParamMap);
+  protected readonly viewport = inject(LayoutViewport);
   protected readonly setup = this.route.snapshot.data['setup'] === true;
   protected readonly loading = signal(false);
   protected readonly showPassword = signal(false);

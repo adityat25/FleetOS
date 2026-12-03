@@ -1,8 +1,12 @@
 <div class="auth-layout">
   <main class="auth-main">
-    <div><app-brand /></div>
+    <header class="auth-top flex items-center justify-between gap-3">
+      <app-brand />
+      <app-theme-control />
+    </header>
+
     <section class="auth-form stack" aria-labelledby="auth-title">
-      <header>
+      <header class="auth-intro">
         <h1 id="auth-title">{{ setup ? 'Set your password' : 'Sign in to FleetOS' }}</h1>
         <p class="muted">
           {{
@@ -12,11 +16,12 @@
           }}
         </p>
       </header>
+
       @if (completed()) {
         <p class="alert alert-success" role="status">
           Your password is ready. You can sign in now.
         </p>
-        <a routerLink="/login" class="button button-block">Sign in</a>
+        <a mat-flat-button routerLink="/login" class="auth-submit">Sign in</a>
       } @else {
         @if (notice()) {
           <p class="alert" role="status">{{ notice() }}</p>
@@ -24,168 +29,129 @@
         @if (error()) {
           <p class="alert alert-error" role="alert">{{ error() }}</p>
         }
-        <form class="stack" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <form
+          class="auth-fields stack"
+          [formGroup]="form"
+          [attr.aria-busy]="loading()"
+          (ngSubmit)="submit()"
+          novalidate
+        >
           @if (setup) {
-            <div class="field">
-              <label for="account-id"
-                >Account ID <span class="required" aria-hidden="true">*</span></label
-              >
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Account ID</mat-label>
               <input
-                class="control"
+                matInput
                 id="account-id"
                 formControlName="userId"
                 required
                 autocomplete="off"
+                autocapitalize="none"
                 spellcheck="false"
-                [attr.aria-invalid]="
-                  setupForm.controls.userId.touched && setupForm.controls.userId.invalid
-                "
-                [attr.aria-describedby]="
-                  setupForm.controls.userId.touched && setupForm.controls.userId.invalid
-                    ? 'id-error'
-                    : null
-                "
               />
-              @if (setupForm.controls.userId.touched && setupForm.controls.userId.invalid) {
-                <span id="id-error" class="field-error"
-                  >Enter the account ID provided by your administrator.</span
-                >
-              }
-            </div>
-            <div class="field">
-              <label for="setup-token"
-                >One-time code <span class="required" aria-hidden="true">*</span></label
-              >
+              <mat-error>Enter the account ID provided by your administrator.</mat-error>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>One-time code</mat-label>
               <input
-                class="control"
+                matInput
                 id="setup-token"
                 formControlName="token"
                 required
                 autocomplete="one-time-code"
+                autocapitalize="none"
                 spellcheck="false"
-                [attr.aria-invalid]="
-                  setupForm.controls.token.touched && setupForm.controls.token.invalid
-                "
-                [attr.aria-describedby]="
-                  setupForm.controls.token.touched && setupForm.controls.token.invalid
-                    ? 'token-error'
-                    : null
-                "
               />
-              @if (setupForm.controls.token.touched && setupForm.controls.token.invalid) {
-                <span id="token-error" class="field-error"
-                  >Enter the one-time code provided by your administrator.</span
-                >
-              }
-            </div>
+              <mat-error>Enter the one-time code provided by your administrator.</mat-error>
+            </mat-form-field>
           } @else {
-            <div class="field">
-              <label for="identifier"
-                >Username or email <span class="required" aria-hidden="true">*</span></label
-              >
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Username or email</mat-label>
               <input
-                class="control"
+                matInput
                 id="identifier"
                 autocomplete="username"
                 autocapitalize="none"
                 spellcheck="false"
                 formControlName="identifier"
                 required
-                [attr.aria-invalid]="
-                  loginForm.controls.identifier.touched && loginForm.controls.identifier.invalid
-                "
-                [attr.aria-describedby]="
-                  loginForm.controls.identifier.touched && loginForm.controls.identifier.invalid
-                    ? 'identifier-error'
-                    : null
-                "
               />
-              @if (loginForm.controls.identifier.touched && loginForm.controls.identifier.invalid) {
-                <span id="identifier-error" class="field-error">Enter a username or email address.</span>
-              }
-            </div>
+              <mat-error>Enter a username or email address (up to 254 characters).</mat-error>
+            </mat-form-field>
           }
-          <div class="field">
-            <label for="password"
-              >{{ setup ? 'New password' : 'Password' }}
-              <span class="required" aria-hidden="true">*</span></label
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ setup ? 'New password' : 'Password' }}</mat-label>
+            <input
+              matInput
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              formControlName="password"
+              required
+              autocapitalize="none"
+              spellcheck="false"
+              [attr.autocomplete]="setup ? 'new-password' : 'current-password'"
+            />
+            <button
+              mat-icon-button
+              matIconSuffix
+              class="auth-password-toggle"
+              type="button"
+              aria-label="Show password"
+              [attr.aria-pressed]="showPassword()"
+              (click)="showPassword.set(!showPassword())"
             >
-            <div class="control-with-action">
-              <input
-                class="control"
-                id="password"
-                [type]="showPassword() ? 'text' : 'password'"
-                formControlName="password"
-                required
-                [attr.autocomplete]="setup ? 'new-password' : 'current-password'"
-                [attr.aria-invalid]="
-                  form.controls.password.touched && form.controls.password.invalid
-                "
-                [attr.aria-describedby]="
-                  form.controls.password.touched && form.controls.password.invalid
-                    ? 'password-error'
-                    : setup
-                      ? 'password-hint'
-                      : null
-                "
-              />
-              <button
-                type="button"
-                class="button button-quiet button-icon"
-                [attr.aria-pressed]="showPassword()"
-                aria-label="Show password"
-                (click)="showPassword.set(!showPassword())"
-              >
-                <svg
-                  class="ui-icon"
-                  [lucideIcon]="showPassword() ? 'eye-off' : 'eye'"
-                  [size]="19"
-                  aria-hidden="true"
-                />
-              </button>
-            </div>
-            @if (form.controls.password.touched && form.controls.password.invalid) {
-              <span id="password-error" class="field-error">{{
+              <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+            </button>
+            @if (setup) {
+              <mat-hint>
+                Use 12–128 characters, including upper and lower case letters, a number, and a
+                symbol.
+              </mat-hint>
+            }
+            <mat-error>
+              {{
                 setup
                   ? 'Enter a password between 12 and 128 characters.'
                   : 'Enter your password (up to 128 characters).'
-              }}</span>
-            } @else if (setup) {
-              <span id="password-hint" class="field-hint"
-                >Use 12–128 characters, including upper and lower case letters, a number, and a
-                symbol.</span
-              >
-            }
-          </div>
-          <button type="submit" class="button button-block" [disabled]="loading()">
-            @if (loading()) {
-              <span class="spinner" aria-hidden="true"></span>
-            }
-            {{
-              loading()
-                ? setup
-                  ? 'Saving password…'
-                  : 'Signing in…'
-                : setup
-                  ? 'Set password'
-                  : 'Sign in'
-            }}
+              }}
+            </mat-error>
+          </mat-form-field>
+
+          <button mat-flat-button type="submit" class="auth-submit" [disabled]="loading()">
+            <span class="auth-submit-content flex items-center justify-center gap-2">
+              @if (loading()) {
+                <mat-spinner diameter="17" aria-hidden="true" />
+              }
+              {{
+                loading()
+                  ? setup
+                    ? 'Saving password…'
+                    : 'Signing in…'
+                  : setup
+                    ? 'Set password'
+                    : 'Sign in'
+              }}
+            </span>
           </button>
         </form>
-        <p class="small">
+        <p class="auth-help small">
           <a [routerLink]="setup ? '/login' : '/set-password'">{{
             setup ? 'Back to sign in' : 'Set up or reset your password'
           }}</a>
         </p>
       }
     </section>
+
     <footer class="auth-footer">© {{ year }} FleetOS</footer>
   </main>
-  <aside class="auth-art">
-    <img src="/mixed-fleet-depot.webp" alt="" fetchpriority="high" width="1000" height="1250" />
-    <div class="auth-art-copy">
-      <h2>Fleet operations</h2>
-      <p>Manage vehicles, drivers, trips, and maintenance in one workspace.</p>
-    </div>
-  </aside>
+
+  @if (!viewport.mobile()) {
+    <figure class="auth-art">
+      <img src="/mixed-fleet-depot.webp" alt="" fetchpriority="high" width="1000" height="1250" />
+      <figcaption class="auth-art-copy">
+        <h2>Fleet operations</h2>
+        <p>Manage vehicles, drivers, trips, and maintenance in one workspace.</p>
+      </figcaption>
+    </figure>
+  }
 </div>

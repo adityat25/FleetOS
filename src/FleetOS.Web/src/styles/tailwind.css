@@ -1,0 +1,25 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme inline {
+  --color-canvas: var(--color-background);
+  --color-panel: var(--color-surface);
+  --color-ink: var(--color-text);
+  --color-copy: var(--color-secondary);
+  --color-line: var(--color-border);
+  --color-brand: var(--color-primary);
+  --color-brand-subtle: var(--color-primary-light);
+  --color-on-brand: var(--color-on-primary);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --radius-panel: var(--radius-lg);
+  --radius-control: var(--radius-md);
+  --shadow-panel: var(--shadow-card);
+}
+
+@utility text-muted {
+  color: var(--color-muted);
+}

@@ -1,0 +1,21 @@
+import type { ResourceKey } from '../../../core/models/navigation.model';
+import type { DataRow } from '../../../shared/models/records.model';
+
+export interface Reference {
+  resource: ResourceKey;
+  labelKey: string;
+  billingLookup?: string;
+  labelFromRecord?: string;
+  params?: Record<string, string | number | boolean>;
+  initialItems?: (row: DataRow) => readonly ReferenceItem[];
+}
+
+export interface ReferenceItem {
+  id: string;
+  label: string;
+}
+
+export interface LookupPage {
+  items: readonly ReferenceItem[];
+  hasNext: boolean;
+}

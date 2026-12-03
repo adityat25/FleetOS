@@ -1,21 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
-
-interface Result<T> {
-  success: boolean;
-  status: number;
-  message: string;
-  data: T;
-}
-
-export interface Page<T> {
-  items: readonly T[];
-  pageNumber: number;
-  pageSize: number;
-  totalRecords: number;
-  totalPages: number;
-}
+import type { ApiError, ApiErrorBody, Page, Result } from './models/api.model';
 
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -66,11 +52,6 @@ export class Api {
   }
 }
 
-export interface ApiError {
-  message: string;
-  fields: Readonly<Record<string, readonly string[]>>;
-}
-
 export function readError(
   error: unknown,
   fallback = 'Something went wrong. Please try again.',
@@ -78,10 +59,7 @@ export function readError(
   if (!(error instanceof HttpErrorResponse)) {
     return { message: error instanceof Error ? error.message : fallback, fields: {} };
   }
-  const body = error.error as {
-    message?: string;
-    errors?: string[] | Record<string, string[]>;
-  } | null;
+  const body = error.error as ApiErrorBody | null;
   const fields =
     body?.errors && !Array.isArray(body.errors)
       ? Object.fromEntries(

@@ -1,4 +1,5 @@
-﻿using FleetOS.Application.Features.Dashboard.DTOs;
+﻿using FleetOS.Application.Common.Pagination;
+using FleetOS.Application.Features.Dashboard.DTOs;
 using FleetOS.Application.Features.Dashboard.Interfaces;
 using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
@@ -188,5 +189,15 @@ public sealed class DashboardService
             IReadOnlyCollection<
                 DashboardRecentTripDto>>
             .Ok(data);
+    }
+
+    public async Task<Result<PagedResult<DashboardMaintenancePredictionDto>>> GetMaintenancePredictionsAsync(
+        PagedRequest request, CancellationToken cancellationToken)
+    {
+        if (request.PageNumber < 1 || request.PageSize < 1 || (long)(request.PageNumber - 1) * request.PageSize > int.MaxValue)
+            return Result<PagedResult<DashboardMaintenancePredictionDto>>.Failure("Page number or size is out of range.");
+
+        var predictions = await _dashboardRepository.ListMaintenancePredictionsAsync(request, cancellationToken);
+        return Result<PagedResult<DashboardMaintenancePredictionDto>>.Ok(predictions);
     }
 }

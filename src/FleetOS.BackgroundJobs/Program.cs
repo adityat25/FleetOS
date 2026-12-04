@@ -1,4 +1,3 @@
-using FleetOS.Application;
 using FleetOS.BackgroundJobs.Extensions;
 using FleetOS.Infrastructure.DependencyInjection;
 using Hangfire;
@@ -14,11 +13,9 @@ builder.Services.AddInfrastructure(
 
 builder.Services.AddFleetBackgroundJobs();
 
-builder.Services.AddHangfire(config =>
-    config.UseSqlServerStorage(
-        builder.Configuration
-            .GetConnectionString(
-                "DefaultConnection")));
+builder.Services.AddHangfire(configuration => configuration.UseSqlServerStorage(
+    builder.Configuration.GetConnectionString("HangfireConnection")
+        ?? throw new InvalidOperationException("Set ConnectionStrings:HangfireConnection to the Hangfire database.")));
 
 builder.Services.AddHangfireServer();
 

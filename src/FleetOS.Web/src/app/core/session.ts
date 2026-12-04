@@ -23,28 +23,12 @@ import {
   tap,
   throwError,
 } from 'rxjs';
-import type { Permission, Role } from './access';
-
-export interface StaffIdentity {
-  id: string;
-  email: string;
-  roleId: string;
-  role: Role;
-  permissions: readonly Permission[];
-}
-
-type SessionStatus = 'authenticated' | 'anonymous' | 'unavailable';
-interface AccessToken {
-  accessToken: string;
-  expiresAt: string;
-  sessionId: string;
-  activityRefreshAfterSeconds?: number | null;
-}
-
-interface AuthRequestSettings {
-  token: string;
-  refreshUrl: string;
-}
+import type {
+  AccessToken,
+  AuthRequestSettings,
+  SessionStatus,
+  StaffIdentity,
+} from './models/session.model';
 
 const authRequest = new HttpContextToken(() => false);
 const authContext = () => new HttpContext().set(authRequest, true);
@@ -108,14 +92,12 @@ export class SessionService {
     ));
   }
 
-  login(email: string, password: string): Observable<void> {
+  login(identifier: string, password: string): Observable<void> {
     this.reset();
     const generation = this.generation;
-    return this.postAuth<AccessToken>(
-      '/api/auth/login',
-      { email: email.trim(), password },
-      generation,
-    ).pipe(
+    const name = identifier.trim();
+    const credentials = name.includes('@') ? { email: name, password } : { username: name, password };
+    return this.postAuth<AccessToken>('/api/auth/login', credentials, generation).pipe(
       tap((result) => this.saveToken(result, generation)),
       switchMap(() => this.restore()),
       map((status) => {
@@ -206,6 +188,8 @@ export class SessionService {
   private saveToken(result: AccessToken, generation: number): string {
     if (generation !== this.generation) throw new HttpErrorResponse({ status: 401 });
     this.token = result;
+    const permissions = result.permissions;
+    if (permissions) this.identity.update((user) => (user ? { ...user, permissions } : user));
     this.lastActivity = Date.now();
     return result.accessToken;
   }

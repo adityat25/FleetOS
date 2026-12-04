@@ -280,6 +280,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
+                        .IsConcurrencyToken()
                         .HasColumnType("bit");
 
                     b.Property<string>("Remarks")
@@ -297,6 +298,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2");
 
                     b.Property<string>("UpdatedBy")
@@ -336,6 +338,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
+                        .IsConcurrencyToken()
                         .HasColumnType("bit");
 
                     b.Property<DateTime>("PaymentDate")
@@ -360,6 +363,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.Property<DateTime?>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2");
 
                     b.Property<string>("UpdatedBy")
@@ -418,7 +422,8 @@ namespace FleetOS.Infrastructure.Migrations
                     b.HasIndex("InvoiceId");
 
                     b.HasIndex("PaymentId", "InvoiceId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("PaymentAllocations");
                 });
@@ -1099,11 +1104,11 @@ namespace FleetOS.Infrastructure.Migrations
 
                     b.HasIndex("DriverId")
                         .IsUnique()
-                        .HasFilter("[IsCurrent] = 1");
+                        .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0");
 
                     b.HasIndex("VehicleId")
                         .IsUnique()
-                        .HasFilter("[IsCurrent] = 1");
+                        .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0");
 
                     b.ToTable("DriverAssignments");
                 });

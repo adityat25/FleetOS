@@ -7,7 +7,7 @@
   <section class="card">
     @if (missingRecord(data.cause)) {
       <app-state title="Record not found"
-        ><a class="button button-secondary" [routerLink]="base">Return to list</a></app-state
+        ><a mat-stroked-button [routerLink]="base">Return to list</a></app-state
       >
     } @else {
       <app-state
@@ -23,42 +23,29 @@
   @let row = data.data;
   <app-page-header [title]="heading(row)" [description]="resource.singular + ' details'">
     <div class="cluster">
-      <a [routerLink]="base" class="button button-secondary">Back to list</a>
+      <a mat-stroked-button [routerLink]="base">Back to list</a>
       @if (canWrite()) {
         @if (config.edit && (!config.canEdit || config.canEdit(row))) {
-          <a [routerLink]="[base, row.id, 'edit']" class="button">
-            <svg class="ui-icon" lucideIcon="pencil" [size]="17" aria-hidden="true" /> Edit
-          </a>
+          <a mat-flat-button [routerLink]="[base, row.id, 'edit']"><mat-icon>edit</mat-icon> Edit</a>
         }
-        @if (config.actions?.length || !config.canDelete || config.canDelete(row)) {
-          <details class="profile" #actions>
-            <summary class="button button-secondary">
-              Actions
-              <svg class="ui-icon" lucideIcon="chevron-down" [size]="15" aria-hidden="true" />
-            </summary>
-            <div class="profile-panel">
-              @for (action of config.actions; track action.path) {
-                @if (!action.applies || action.applies(row)) {
-                  <button
-                    class="button button-quiet"
-                    type="button"
-                    (click)="actions.removeAttribute('open'); choose(action)"
-                  >
-                    {{ action.label }}
-                  </button>
-                }
+        @if (actions().length || !config.canDelete || config.canDelete(row)) {
+          <button mat-stroked-button type="button" [matMenuTriggerFor]="actionMenu">
+            <mat-icon iconPositionEnd>expand_more</mat-icon>
+            Actions
+          </button>
+          <mat-menu #actionMenu="matMenu">
+            <ng-template matMenuContent>
+              @for (action of actions(); track action.path) {
+                <button mat-menu-item type="button" (click)="choose(action)">{{ action.label }}</button>
               }
               @if (!config.canDelete || config.canDelete(row)) {
-                <button
-                  class="button button-quiet"
-                  type="button"
-                  (click)="actions.removeAttribute('open'); choose('delete')"
-                >
+                <button mat-menu-item type="button" (click)="choose('delete')">
+                  <mat-icon>delete</mat-icon>
                   Delete {{ resource.singular.toLowerCase() }}
                 </button>
               }
-            </div>
-          </details>
+            </ng-template>
+          </mat-menu>
         }
       }
     </div>
@@ -83,14 +70,14 @@
     @if (resource.key === 'trips') {
       <nav class="cluster" aria-label="Related trip records">
         <a
-          class="button button-secondary"
+          mat-stroked-button
           routerLink="/dispatch/fuel"
           [queryParams]="{ trip: row.id }"
           >Fuel entries</a
         >
         @if (canReadExpenses()) {
           <a
-            class="button button-secondary"
+            mat-stroked-button
             routerLink="/dispatch/expenses"
             [queryParams]="{ trip: row.id }"
             >Trip expenses</a
@@ -128,7 +115,7 @@
           }
           <div class="form-actions">
             <button
-              class="button button-secondary"
+              mat-stroked-button
               type="button"
               [disabled]="busy()"
               (click)="close()"
@@ -136,7 +123,8 @@
               Cancel
             </button>
             <button
-              class="button button-danger"
+              mat-flat-button
+              class="material-danger"
               type="button"
               [disabled]="busy()"
               (click)="apply()"
@@ -147,9 +135,9 @@
         </div>
       </app-modal>
     } @else {
-      <app-modal [title]="action.label" [busy]="busy()" (dismissed)="close()">
+      <app-modal [title]="action.label" [busy]="busy()" [fullScreenOnMobile]="true" (dismissed)="close()">
         <app-record-form
-          [fields]="action.fields"
+          [fields]="actionFields()"
           [record]="row"
           [busy]="busy()"
           [error]="error()"

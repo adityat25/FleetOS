@@ -1,16 +1,8 @@
 import { permission } from '../../core/access';
-import { column as c, Option, options } from '../../shared/records';
-import {
-  date,
-  memo,
-  money,
-  number,
-  optional,
-  RecordConfig,
-  reference,
-  select,
-  text,
-} from './catalog-types';
+import type { Option } from '../../shared/models/records.model';
+import { column as c, options } from '../../shared/records';
+import { date, memo, money, number, optional, reference, select, text } from './catalog-fields';
+import type { RecordConfig } from './models/record-catalog.model';
 
 const invoiceStatus = options(
   'Draft',

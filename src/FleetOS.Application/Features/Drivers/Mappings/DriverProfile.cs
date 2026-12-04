@@ -19,6 +19,7 @@ public class DriverProfile : Profile
                 d => d.DriverName,
                 opt => opt.MapFrom(
                     s => s.Driver.DriverName))
+            .ForMember(d => d.DocumentFilePath, opt => opt.MapFrom(s => s.DocumentPath))
             .ForMember(
                 d => d.IsExpired,
                 opt => opt.MapFrom(

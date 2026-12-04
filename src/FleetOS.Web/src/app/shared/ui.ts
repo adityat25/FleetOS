@@ -3,15 +3,21 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
   inject,
   Injectable,
   input,
   output,
-  signal,
+  TemplateRef,
+  ViewContainerRef,
   viewChild,
 } from '@angular/core';
-import { LucideDynamicIcon } from '@lucide/angular';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatChipsModule } from '@angular/material/chips';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { filter } from 'rxjs';
 
 @Component({
   selector: 'app-brand',
@@ -23,11 +29,15 @@ import { LucideDynamicIcon } from '@lucide/angular';
           <path fill="currentColor" d="M11 29h8l10-13h8l-3 5h-3l-10 13H11zm2-9h10l-4 5h-6z" />
         </svg>
       </span>
-      <span class="brand-name">FleetOS</span>
+      @if (!compact()) {
+        <span class="brand-name">FleetOS</span>
+      }
     </span>
   `,
 })
-export class Brand {}
+export class Brand {
+  readonly compact = input(false);
+}
 
 @Component({
   selector: 'app-page-header',
@@ -50,20 +60,41 @@ export class PageHeader {
 }
 
 @Component({
+  selector: 'app-metric-card',
+  imports: [MatIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'card kpi-card' },
+  template: `
+    @if (icon()) {
+      <span class="kpi-icon"><mat-icon [fontIcon]="icon()" aria-hidden="true" /></span>
+    }
+    <h2 class="kpi-label">{{ label() }}</h2>
+    <p class="kpi-value">{{ value() }}</p>
+    @if (note()) {
+      <p class="kpi-note">{{ note() }}</p>
+    }
+  `,
+})
+export class MetricCard {
+  readonly label = input.required<string>();
+  readonly value = input.required<string>();
+  readonly icon = input('');
+  readonly note = input('');
+}
+
+@Component({
   selector: 'app-state',
-  imports: [LucideDynamicIcon],
+  imports: [MatButtonModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="empty-state" [attr.role]="kind() === 'error' ? 'alert' : 'status'">
-      <span class="state-icon"
-        ><svg class="ui-icon" [lucideIcon]="icon()" [size]="22" aria-hidden="true"
-      /></span>
+      <span class="state-icon"><mat-icon [fontIcon]="icon()" aria-hidden="true" /></span>
       <h3>{{ title() }}</h3>
       @if (message()) {
         <p>{{ message() }}</p>
       }
       @if (retryable()) {
-        <button type="button" class="button button-secondary" (click)="retry.emit()">
+        <button mat-stroked-button type="button" (click)="retry.emit()">
           Try again
         </button>
       }
@@ -78,7 +109,7 @@ export class State {
   readonly retryable = input(false);
   readonly retry = output<void>();
   protected icon() {
-    return { empty: 'inbox', error: 'circle-exclamation-point', locked: 'shield' }[this.kind()];
+    return { empty: 'inbox', error: 'error', locked: 'shield' }[this.kind()];
   }
 }
 
@@ -107,8 +138,13 @@ export function readableLabel(value: string): string {
 
 @Component({
   selector: 'app-badge',
+  imports: [MatChipsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '<span class="badge" [attr.data-tone]="tone()">{{ label() }}</span>',
+  template: `
+    <mat-chip-set class="fleet-status" [attr.data-tone]="tone()">
+      <mat-chip disableRipple>{{ label() }}</mat-chip>
+    </mat-chip-set>
+  `,
 })
 export class Badge {
   readonly text = input.required<string>();
@@ -128,43 +164,62 @@ export class Badge {
 
 @Component({
   selector: 'app-modal',
-  imports: [LucideDynamicIcon],
+  imports: [MatButtonModule, MatDialogModule, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <dialog #dialog class="modal" aria-labelledby="modal-title" (cancel)="dismiss($event)">
+    <ng-template #content>
       <header class="modal-header">
-        <h2 id="modal-title">{{ title() }}</h2>
+        <h2 mat-dialog-title>{{ title() }}</h2>
         <button
+          mat-icon-button
           type="button"
-          class="button button-quiet button-icon"
           aria-label="Close dialog"
           [disabled]="busy()"
           (click)="dismiss()"
         >
-          <svg class="ui-icon" lucideIcon="x" [size]="19" aria-hidden="true" />
+          <mat-icon aria-hidden="true">close</mat-icon>
         </button>
       </header>
-      <div class="modal-body"><ng-content /></div>
-    </dialog>
+      <mat-dialog-content class="modal-body"><ng-content /></mat-dialog-content>
+    </ng-template>
   `,
 })
 export class Modal {
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly content = viewChild.required<TemplateRef<unknown>>('content');
   readonly title = input.required<string>();
   readonly busy = input(false);
+  readonly fullScreenOnMobile = input(false);
   readonly dismissed = output<void>();
 
   constructor() {
+    const dialogs = inject(MatDialog);
+    const viewContainerRef = inject(ViewContainerRef);
     const destroy = inject(DestroyRef);
     afterNextRender(() => {
-      const dialog = this.dialog().nativeElement;
-      dialog.showModal();
+      const dialog = dialogs.open(this.content(), {
+        viewContainerRef,
+        autoFocus: 'first-heading',
+        restoreFocus: true,
+        disableClose: true,
+        width: '36rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        maxHeight: 'calc(100dvh - 2rem)',
+        backdropClass: 'fleet-overlay-backdrop',
+        panelClass: this.fullScreenOnMobile()
+          ? ['fleet-dialog-panel', 'fleet-dialog-form']
+          : 'fleet-dialog-panel',
+      });
+      dialog.keydownEvents()
+        .pipe(filter((event) => event.key === 'Escape'), takeUntilDestroyed(destroy))
+        .subscribe((event) => {
+          event.preventDefault();
+          this.dismiss();
+        });
       destroy.onDestroy(() => dialog.close());
     });
   }
 
-  protected dismiss(event?: Event): void {
-    event?.preventDefault();
+  protected dismiss(): void {
     if (!this.busy()) {
       this.dismissed.emit();
     }
@@ -173,46 +228,13 @@ export class Modal {
 
 @Injectable({ providedIn: 'root' })
 export class Notifications {
-  private id = 0;
-  readonly messages = signal<readonly { id: number; text: string; error: boolean }[]>([]);
+  private readonly snackbar = inject(MatSnackBar);
 
   show(text: string, error = false): void {
-    const id = ++this.id;
-    this.messages.update((messages) => [...messages.slice(-3), { id, text, error }]);
-    setTimeout(() => this.dismiss(id), error ? 12000 : 6000);
+    this.snackbar.open(text, 'Dismiss', {
+      duration: error ? 12000 : 6000,
+      horizontalPosition: 'end',
+      panelClass: error ? ['fleet-snackbar', 'fleet-snackbar-error'] : 'fleet-snackbar',
+    });
   }
-
-  dismiss(id: number): void {
-    this.messages.update((messages) => messages.filter((message) => message.id !== id));
-  }
-}
-
-@Component({
-  selector: 'app-toasts',
-  imports: [LucideDynamicIcon],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="toast-stack" aria-live="polite" aria-relevant="additions">
-      @for (message of notifications.messages(); track message.id) {
-        <div
-          class="toast alert"
-          [class.alert-error]="message.error"
-          [class.alert-success]="!message.error"
-        >
-          <span>{{ message.text }}</span>
-          <button
-            type="button"
-            class="button button-quiet button-icon"
-            aria-label="Dismiss notification"
-            (click)="notifications.dismiss(message.id)"
-          >
-            <svg class="ui-icon" lucideIcon="x" [size]="16" aria-hidden="true" />
-          </button>
-        </div>
-      }
-    </div>
-  `,
-})
-export class Toasts {
-  protected readonly notifications = inject(Notifications);
 }

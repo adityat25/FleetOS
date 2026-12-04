@@ -1,11 +1,11 @@
 using FleetOS.AI.DependencyInjection;
-using FleetOS.AI.Interfaces;
 using FleetOS.API.Authentication;
 using FleetOS.Application.Authentication;
 using FleetOS.Infrastructure.Authentication;
 using FleetOS.Infrastructure.DependencyInjection;
 using FleetOS.Infrastructure.Persistence;
 using Hangfire;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.API;
@@ -16,10 +16,19 @@ public class Program
         string[] args)
     {
         const string bootstrapCommand = "--bootstrap-admin";
-        var bootstrapAdmin = args.Contains(bootstrapCommand, StringComparer.Ordinal);
+        const string bootstrapSuperAdminCommand = "--bootstrap-super-admin";
+        const string seedCommand = "--seed-dev-admin";
+        var provisioning = args.Where(argument => argument is bootstrapCommand or bootstrapSuperAdminCommand or seedCommand).ToArray();
+        if (provisioning.Length > 1)
+        {
+            Console.Error.WriteLine("Use one administrator provisioning command at a time.");
+            return 1;
+        }
+
+        var command = provisioning.SingleOrDefault();
         var builder =
             WebApplication
-                .CreateBuilder(args.Where(argument => argument != bootstrapCommand).ToArray());
+                .CreateBuilder(args.Where(argument => argument != command).ToArray());
 
         builder.Services
             .AddControllersWithViews();
@@ -36,7 +45,8 @@ public class Program
 
         builder.Services.AddWebAuthentication(builder.Configuration);
         builder.Services.AddHangfire(configuration => configuration.UseSqlServerStorage(
-            builder.Configuration.GetConnectionString("DefaultConnection")));
+            builder.Configuration.GetConnectionString("HangfireConnection")
+                ?? throw new InvalidOperationException("Set ConnectionStrings:HangfireConnection to the Hangfire database.")));
 
         builder.Services
             .AddAutoMapper(
@@ -51,10 +61,22 @@ public class Program
         var app =
             builder.Build();
 
+        if (command == seedCommand)
+        {
+            if (!app.Environment.IsDevelopment())
+            {
+                Console.Error.WriteLine("The development account seed requires the Development environment.");
+                return 1;
+            }
+
+            return await ProvisionAdministratorAsync(app, accounts => accounts.SeedDevelopmentAccountAsync(CancellationToken.None),
+                "FleetOS development Super Admin seed completed.");
+        }
+
         _ = app.Services.GetRequiredService<StaffSessionSettings>();
 
-        if (bootstrapAdmin)
-            return await BootstrapAdministratorAsync(app);
+        if (command is bootstrapCommand or bootstrapSuperAdminCommand)
+            return await BootstrapAdministratorAsync(app, command == bootstrapSuperAdminCommand);
 
         if (app.Environment.IsDevelopment())
         {
@@ -72,12 +94,6 @@ public class Program
             app.UseSwaggerUI();
         }
 
-        using (var scope = app.Services.CreateScope())
-        {
-            var qdrant = scope.ServiceProvider.GetRequiredService<IQdrantService>();
-            await qdrant.CreateCollectionsAsync();
-        }
-
         app.UseHttpsRedirection();
         app.UseStaticFiles();
         app.UseAuthentication();
@@ -86,7 +102,7 @@ public class Program
 
         app.MapControllers();
         app.MapHangfireDashboard("/hangfire", new DashboardOptions { Authorization = [] })
-            .RequireAuthorization(FleetPermissions.Admin);
+            .RequireAuthorization(FleetPermissions.BackgroundJobs);
 
         app.MapFallback(async context =>
         {
@@ -110,13 +126,14 @@ public class Program
         return 0;
     }
 
-    private static async Task<int> BootstrapAdministratorAsync(WebApplication app)
+    private static async Task<int> BootstrapAdministratorAsync(WebApplication app, bool superAdmin)
     {
-        var email = app.Configuration["Auth:BootstrapAdmin:Email"]?.Trim();
-        var password = app.Configuration["Auth:BootstrapAdmin:Password"];
+        var setting = superAdmin ? "Auth:BootstrapSuperAdmin" : "Auth:BootstrapAdmin";
+        var email = app.Configuration[$"{setting}:Email"]?.Trim();
+        var password = app.Configuration[$"{setting}:Password"];
         if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(password))
         {
-            Console.Error.WriteLine("Set Auth:BootstrapAdmin:Email and Auth:BootstrapAdmin:Password before bootstrapping.");
+            Console.Error.WriteLine($"Set {setting}:Email and {setting}:Password before bootstrapping.");
             return 1;
         }
         if (password.Length > 128)
@@ -125,10 +142,19 @@ public class Program
             return 1;
         }
 
+        return await ProvisionAdministratorAsync(app,
+            accounts => superAdmin
+                ? accounts.BootstrapSuperAdminAsync(email, password, CancellationToken.None)
+                : accounts.BootstrapAdminAsync(email, password, CancellationToken.None),
+            superAdmin ? "FleetOS Super Admin created." : "FleetOS administrator created.");
+    }
+
+    private static async Task<int> ProvisionAdministratorAsync(
+        WebApplication app, Func<StaffAccounts, Task<IdentityResult>> provision, string successMessage)
+    {
         await using var scope = app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>().Database.MigrateAsync();
-        var result = await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
-            .BootstrapAdminAsync(email, password, CancellationToken.None);
+        var result = await provision(scope.ServiceProvider.GetRequiredService<StaffAccounts>());
         if (!result.Succeeded)
         {
             foreach (var error in result.Errors)
@@ -136,7 +162,7 @@ public class Program
             return 1;
         }
 
-        Console.WriteLine("FleetOS administrator created.");
+        Console.WriteLine(successMessage);
         return 0;
     }
 }

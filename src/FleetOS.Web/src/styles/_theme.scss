@@ -1,0 +1,177 @@
+@use '@angular/material' as mat;
+@use 'breakpoints';
+
+html {
+  @include mat.theme((
+    color: mat.$green-palette,
+    typography: (
+      plain-family: var(--font-body),
+      brand-family: var(--font-heading),
+      bold-weight: var(--weight-bold),
+      medium-weight: var(--weight-medium),
+      regular-weight: var(--weight-regular),
+    ),
+    density: 0,
+  ));
+  @include mat.theme-overrides((
+    primary: var(--color-primary),
+    on-primary: var(--color-on-primary),
+    primary-container: var(--color-primary-light),
+    on-primary-container: var(--color-primary),
+    secondary: var(--color-primary),
+    on-secondary: var(--color-on-primary),
+    secondary-container: var(--color-primary-light),
+    on-secondary-container: var(--color-primary),
+    tertiary: var(--color-info),
+    on-tertiary: var(--color-surface),
+    tertiary-container: var(--color-info-bg),
+    on-tertiary-container: var(--color-info),
+    background: var(--color-background),
+    on-background: var(--color-text),
+    surface: var(--color-surface),
+    surface-dim: var(--color-subtle),
+    surface-bright: var(--color-surface),
+    surface-container-lowest: var(--color-surface),
+    surface-container-low: var(--color-subtle),
+    surface-container: var(--color-surface),
+    surface-container-high: var(--color-surface-raised),
+    surface-container-highest: var(--color-subtle),
+    surface-variant: var(--color-subtle),
+    surface-tint: var(--color-primary),
+    on-surface: var(--color-text),
+    on-surface-variant: var(--color-secondary),
+    inverse-surface: var(--color-sidebar),
+    inverse-on-surface: var(--color-sidebar-text),
+    inverse-primary: var(--color-sidebar-active),
+    outline: var(--color-input-border),
+    outline-variant: var(--color-border),
+    error: var(--color-danger),
+    on-error: var(--color-on-danger),
+    error-container: var(--color-danger-bg),
+    on-error-container: var(--color-danger),
+    corner-extra-small: var(--radius-sm),
+    corner-small: var(--radius-md),
+    corner-medium: var(--radius-lg),
+    corner-large: var(--radius-lg),
+    corner-extra-large: var(--radius-xl),
+  ));
+  @include mat.button-overrides((
+    filled-container-shape: var(--radius-md),
+    outlined-container-shape: var(--radius-md),
+    protected-container-shape: var(--radius-md),
+    text-container-shape: var(--radius-md),
+    tonal-container-shape: var(--radius-md),
+    filled-container-height: var(--control-height),
+    outlined-container-height: var(--control-height),
+    protected-container-height: var(--control-height),
+    text-container-height: var(--control-height),
+    tonal-container-height: var(--control-height),
+  ));
+  @include mat.icon-button-overrides((
+    container-shape: var(--radius-md),
+    state-layer-size: var(--control-height),
+  ));
+  @include mat.form-field-overrides((outlined-container-shape: var(--radius-md)));
+  @include mat.strong-focus-indicators((
+    border-color: var(--color-focus),
+    border-width: 2px,
+    border-radius: var(--radius-md),
+  ));
+}
+
+.fleet-status {
+  --status-copy: var(--color-secondary);
+  --status-surface: var(--color-subtle);
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: middle;
+
+  @include mat.chips-overrides((
+    container-height: var(--space-6),
+    container-shape-radius: var(--radius-pill),
+    elevated-container-color: var(--status-surface),
+    label-text-color: var(--status-copy),
+    label-text-size: var(--text-xs),
+    label-text-weight: var(--weight-semibold),
+    label-text-tracking: 0,
+    outline-width: 0,
+  ));
+}
+
+@each $tone, $color in (good: success, info: info, warning: warning, danger: danger) {
+  .fleet-status[data-tone='#{$tone}'] {
+    --status-copy: var(--color-#{$color});
+    --status-surface: var(--color-#{$color}-bg);
+  }
+}
+
+.fleet-dialog-panel {
+  @include mat.dialog-overrides((
+    container-color: var(--color-surface-raised),
+    container-elevation-shadow: var(--shadow-popover),
+    container-shape: var(--radius-xl),
+    supporting-text-color: var(--color-text),
+    subhead-size: var(--text-lg),
+    subhead-weight: var(--weight-bold),
+    headline-padding: 0,
+    content-padding: var(--space-5),
+  ));
+}
+
+.fleet-overlay-backdrop {
+  background: var(--color-overlay);
+}
+
+@media (max-width: breakpoints.$mobile) {
+  .cdk-overlay-pane.fleet-dialog-form {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh;
+    max-height: 100dvh !important;
+    @include mat.dialog-overrides((container-shape: 0));
+  }
+  .fleet-dialog-form .modal-header {
+    padding-block-start: max(var(--space-4), env(safe-area-inset-top));
+    padding-left: max(var(--space-4), env(safe-area-inset-left));
+    padding-right: max(var(--space-4), env(safe-area-inset-right));
+  }
+  .fleet-dialog-form mat-dialog-content.modal-body {
+    min-block-size: 0;
+    max-block-size: none;
+  }
+  .fleet-dialog-form {
+    @include mat.dialog-overrides((
+      content-padding:
+        var(--space-4)
+        max(var(--space-4), env(safe-area-inset-right))
+        max(var(--space-4), env(safe-area-inset-bottom))
+        max(var(--space-4), env(safe-area-inset-left)),
+    ));
+  }
+}
+
+.fleet-snackbar {
+  @include mat.snack-bar-overrides((
+    button-color: var(--color-sidebar-active),
+    container-color: var(--color-sidebar),
+    container-shape: var(--radius-md),
+    supporting-text-color: var(--color-sidebar-text),
+  ));
+}
+
+.fleet-snackbar-error {
+  @include mat.snack-bar-overrides((
+    button-color: var(--color-danger),
+    container-color: var(--color-danger-bg),
+    supporting-text-color: var(--color-danger),
+  ));
+}
+
+.material-danger {
+  @include mat.button-overrides((
+    filled-container-color: var(--color-danger),
+    filled-label-text-color: var(--color-on-danger),
+    filled-state-layer-color: var(--color-on-danger),
+    filled-ripple-color: color-mix(in srgb, var(--color-on-danger) 14%, transparent),
+  ));
+}

@@ -3,37 +3,79 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  inject,
   input,
   output,
   signal,
   TemplateRef,
 } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSortModule, Sort } from '@angular/material/sort';
+import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { Page } from '../core/api';
-import { Column, compareRows, DataRow, valueLabel } from './records';
+import type { Page } from '../core/models/api.model';
+import { LayoutViewport } from '../layouts/responsive-layout';
+import type { Column, DataRow } from './models/records.model';
+import type { TableActionContext, TableFilter } from './models/table.model';
+import { compareRows, valueLabel } from './records';
 import { Badge, State } from './ui';
 
 @Component({
   selector: 'app-table',
-  imports: [Badge, LucideDynamicIcon, NgTemplateOutlet, RouterLink, State],
+  imports: [
+    Badge,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatSelectModule,
+    MatSortModule,
+    MatTableModule,
+    NgTemplateOutlet,
+    RouterLink,
+    State,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './table.html',
+  styleUrl: './table.scss',
 })
 export class Table {
+  protected readonly viewport = inject(LayoutViewport);
   readonly label = input.required<string>();
   readonly rows = input.required<readonly DataRow[]>();
   readonly columns = input.required<readonly Column[]>();
   readonly detailsBase = input('');
-  readonly actions = input<TemplateRef<{ $implicit: DataRow }> | null>(null);
+  readonly compactDetails = input(false);
+  readonly actions = input<TemplateRef<TableActionContext> | null>(null);
   readonly search = input('');
-  readonly filter = input<{ key: string; value: string } | null>(null);
+  readonly filter = input<TableFilter | null>(null);
   readonly sortable = input(true);
   readonly emptyMessage = input('Records will appear here when available.');
-  protected readonly ordering = signal<{
-    key: string;
-    direction: 'ascending' | 'descending';
-  } | null>(null);
+  protected readonly ordering = signal<Sort>({ active: '', direction: '' });
+  protected readonly statusColumn = computed(() =>
+    this.columns().slice(1).find((column) => column.type === 'badge'),
+  );
+  protected readonly displayed = computed(() => {
+    const columns = this.columns();
+    if (!this.viewport.tablet() || !this.compactDetails()) return columns;
+    const status = this.statusColumn();
+    const active = this.ordering().active;
+    return columns.filter((column, index) => index < 3 || column === status || column.key === active);
+  });
+  protected readonly displayedKeys = computed(() => {
+    const columns = this.displayed().map((column) => column.key);
+    if (this.actions()) columns.push('__actions');
+    return columns;
+  });
+  protected readonly secondary = computed(() => {
+    const columns = this.columns().slice(1).filter((column) => column !== this.statusColumn());
+    if (!this.compactDetails()) return columns;
+    const active = this.ordering().active;
+    return columns.filter((column, index) => index < 3 || column.key === active);
+  });
   protected readonly visible = computed(() => {
     const term = this.search().trim().toLocaleLowerCase();
     const filter = this.filter();
@@ -47,80 +89,65 @@ export class Table {
           )),
     );
     const order = this.ordering();
-    const column = columns.find((item) => item.key === order?.key);
+    const column = columns.find((item) => item.key === order.active);
     if (column)
-      rows.sort((a, b) => (order?.direction === 'descending' ? -1 : 1) * compareRows(a, b, column));
+      rows.sort((a, b) => (order.direction === 'desc' ? -1 : 1) * compareRows(a, b, column));
     return rows;
   });
   protected readonly format = valueLabel;
+  protected readonly rowId = (_index: number, row: DataRow) => row.id;
 
-  protected sort(key: string): void {
-    const old = this.ordering();
-    this.ordering.set(
-      old?.key === key && old.direction === 'ascending'
-        ? { key, direction: 'descending' }
-        : { key, direction: 'ascending' },
-    );
+  protected orderBy(active: string): void {
+    this.ordering.set({ active, direction: 'asc' });
   }
+
+  protected reverseOrder(): void {
+    this.ordering.update((order) => ({
+      ...order,
+      direction: order.direction === 'asc' ? 'desc' : 'asc',
+    }));
+  }
+}
+
+function paginationLabels(): MatPaginatorIntl {
+  const labels = new MatPaginatorIntl();
+  labels.itemsPerPageLabel = 'Rows';
+  labels.getRangeLabel = (page, size, count) => {
+    if (!count || !size) return '0 records';
+    const start = page * size;
+    return Math.min(start + 1, count) + '\u2013' + Math.min(start + size, count) + ' of ' + count;
+  };
+  return labels;
 }
 
 @Component({
   selector: 'app-pagination',
-  imports: [LucideDynamicIcon],
+  imports: [MatPaginatorModule],
+  providers: [{ provide: MatPaginatorIntl, useFactory: paginationLabels }],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="pagination">
-      <span role="status">{{ range() }}</span>
-      <div class="cluster">
-        <label for="page-size">Rows</label>
-        <select
-          #pageSize
-          class="control"
-          id="page-size"
-          [value]="page().pageSize"
-          (change)="sizeChange.emit(+pageSize.value)"
-        >
-          @for (size of sizes; track size) {
-            <option [value]="size">{{ size }}</option>
-          }
-        </select>
-        <button
-          class="button button-secondary button-icon"
-          type="button"
-          aria-label="Previous page"
-          [disabled]="page().pageNumber <= 1"
-          (click)="pageChange.emit(page().pageNumber - 1)"
-        >
-          <svg class="ui-icon" lucideIcon="chevron-left" [size]="17" aria-hidden="true" />
-        </button>
-        <button
-          class="button button-secondary button-icon"
-          type="button"
-          aria-label="Next page"
-          [disabled]="page().pageNumber >= page().totalPages"
-          (click)="pageChange.emit(page().pageNumber + 1)"
-        >
-          <svg class="ui-icon" lucideIcon="chevron-right" [size]="17" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
+    <mat-paginator
+      aria-label="Record pages"
+      [length]="page().totalRecords"
+      [pageIndex]="page().pageNumber - 1"
+      [pageSize]="page().pageSize"
+      [pageSizeOptions]="[10, 20, 50, 100]"
+      (page)="changePage($event)"
+    />
+  `,
+  styles: `
+    :host {
+      display: block;
+      border-block-start: 1px solid var(--color-border);
+    }
   `,
 })
 export class Pagination {
   readonly page = input.required<Page<unknown>>();
   readonly pageChange = output<number>();
   readonly sizeChange = output<number>();
-  protected readonly sizes = [10, 20, 50, 100];
-  protected readonly range = computed(() => {
-    const { pageNumber, pageSize, totalRecords } = this.page();
-    if (!totalRecords) return '0 records';
-    return (
-      (pageNumber - 1) * pageSize +
-      1 +
-      '–' +
-      Math.min(pageNumber * pageSize, totalRecords) +
-      ' of ' +
-      totalRecords
-    );
-  });
+  protected changePage(event: PageEvent): void {
+    if (event.pageSize !== this.page().pageSize) this.sizeChange.emit(event.pageSize);
+    else this.pageChange.emit(event.pageIndex + 1);
+  }
 }

@@ -1,46 +1,47 @@
 <div class="reference-picker">
   <div class="cluster">
     <button
+      mat-stroked-button
       type="button"
       [id]="id()"
-      class="button button-secondary"
+      class="reference-trigger"
       [disabled]="disabled()"
       [attr.aria-expanded]="open()"
       [attr.aria-invalid]="invalid()"
       [attr.aria-describedby]="describedBy()"
-      (click)="open.set(!open())"
+      [attr.aria-labelledby]="id() + '-label ' + id() + '-display'"
+      [attr.aria-controls]="open() ? id() + '-options' : null"
+      (click)="toggle()"
     >
-      <span class="wrap">{{ display() }}</span
-      ><svg class="ui-icon" lucideIcon="chevron-down" [size]="16" aria-hidden="true" />
+      <mat-icon iconPositionEnd>expand_more</mat-icon>
+      <span class="wrap" [id]="id() + '-display'">{{ display() }}</span>
     </button>
     @if (value()) {
-      <button
-        type="button"
-        class="button button-quiet"
-        [disabled]="disabled()"
-        (click)="select(null)"
-      >
-        Clear
-      </button>
+      <button mat-button type="button" [disabled]="disabled()" (click)="select(null)">Clear</button>
     }
   </div>
   @if (open()) {
-    <div class="card card-padding stack" [attr.aria-label]="label() + ' options'">
-      <div class="field">
-        <label [attr.for]="id() + '-search'">{{
-          serverSearch() ? 'Search options' : 'Search this page'
-        }}</label>
+    <div
+      class="reference-options stack"
+      [id]="id() + '-options'"
+      role="group"
+      [attr.aria-label]="label() + ' options'"
+      (keydown.escape)="close($event)"
+    >
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ serverSearch() ? 'Search options' : 'Search this page' }}</mat-label>
+        <mat-icon matPrefix>search</mat-icon>
         <input
           #term
+          matInput
           type="search"
-          class="control"
           [id]="id() + '-search'"
           maxlength="100"
           [value]="search()"
           (input)="setSearch(term.value)"
           (keydown.enter)="$event.preventDefault()"
         />
-      </div>
+      </mat-form-field>
       @let data = state();
       @if (!data || data.state === 'loading') {
         <app-loading label="Loading options" />
@@ -54,37 +55,22 @@
         />
       } @else {
         @if (visible().length) {
-          <div class="stack">
+          <mat-action-list [attr.aria-label]="label() + ' results'">
             @for (item of visible(); track item.id) {
-              <button
-                class="button button-secondary"
-                type="button"
-                [attr.aria-pressed]="value() === item.id"
-                (click)="select(item)"
-              >
-                {{ item.label }}
+              <button mat-list-item type="button" [attr.aria-pressed]="value() === item.id" (click)="select(item)">
+                <span matListItemTitle>{{ item.label }}</span>
               </button>
             }
-          </div>
+          </mat-action-list>
         } @else {
           <p class="small muted" role="status">No options on this page.</p>
         }
         <div class="cluster">
-          <button
-            class="button button-quiet"
-            type="button"
-            [disabled]="page() <= 1"
-            (click)="page.set(page() - 1)"
-          >
+          <button mat-button type="button" [disabled]="page() <= 1" (click)="page.set(page() - 1)">
             Previous
           </button>
-          <span class="small muted">Page {{ page() }}</span>
-          <button
-            class="button button-quiet"
-            type="button"
-            [disabled]="!data.data.hasNext"
-            (click)="page.set(page() + 1)"
-          >
+          <span class="small muted" role="status">Page {{ page() }}</span>
+          <button mat-button type="button" [disabled]="!data.data.hasNext" (click)="page.set(page() + 1)">
             Next
           </button>
         </div>

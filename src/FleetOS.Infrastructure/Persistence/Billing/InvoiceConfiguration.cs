@@ -16,6 +16,8 @@ public sealed class InvoiceConfiguration
         EntityTypeBuilder<Invoice> builder)
     {
         base.Configure(builder);
+        builder.Property(x => x.UpdatedAt).IsConcurrencyToken();
+        builder.Property(x => x.IsDeleted).IsConcurrencyToken();
 
         builder.HasIndex(x => x.InvoiceNumber)
             .IsUnique();

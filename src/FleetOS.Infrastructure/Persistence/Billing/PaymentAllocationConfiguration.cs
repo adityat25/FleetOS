@@ -33,7 +33,8 @@ namespace FleetOS.Infrastructure.Persistence.Billing
                     x.PaymentId,
                     x.InvoiceId
                 })
-                .IsUnique();
+                .IsUnique()
+                .HasFilter("[IsDeleted] = 0");
         }
     }
 }

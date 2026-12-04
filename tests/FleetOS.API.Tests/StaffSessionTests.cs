@@ -19,7 +19,7 @@ public sealed class StaffSessionTests
         const string email = "session-admin@example.test";
         var password = $"Fleet!{Guid.NewGuid():N}9a";
         var clock = new TestClock();
-        await using var factory = new AuthApiFactory(new Dictionary<string, string?>
+        await using var testHost = new FleetApiTestHost(new Dictionary<string, string?>
         {
             ["Auth:Session:RefreshUrl"] = refreshUrl,
             ["Auth:Session:IdleTimeout"] = "00:00:30",
@@ -29,9 +29,9 @@ public sealed class StaffSessionTests
         }, clock);
         try
         {
-            using var browser = factory.CreateHttpsClient();
-            using var api = factory.CreateHttpsClient(handleCookies: false);
-            await using (var scope = factory.Services.CreateAsyncScope())
+            using var browser = testHost.CreateHttpsClient();
+            using var api = testHost.CreateHttpsClient(handleCookies: false);
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
                 Assert.True((await accounts.BootstrapAdminAsync(email, password, CancellationToken.None)).Succeeded);
@@ -79,7 +79,7 @@ public sealed class StaffSessionTests
             refreshed = await ReadJsonAsync(await SendAsync(browser, HttpMethod.Post, refreshUrl, new { sessionId = login.SessionId }));
             api.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", refreshed.GetProperty("accessToken").GetString());
 
-            using var replayClient = factory.CreateHttpsClient(handleCookies: false);
+            using var replayClient = testHost.CreateHttpsClient(handleCookies: false);
             using var replayCsrfResponse = await replayClient.GetAsync("/api/auth/csrf");
             var csrfCookie = Assert.Single(replayCsrfResponse.Headers.GetValues("Set-Cookie")).Split(';')[0];
             var csrf = await ReadJsonAsync(replayCsrfResponse);
@@ -97,7 +97,7 @@ public sealed class StaffSessionTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 

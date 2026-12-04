@@ -1,66 +1,125 @@
 <a class="button skip-link" href="#main-content">Skip to main content</a>
-<div class="app-shell" [class.rail-collapsed]="collapsed()">
-  <aside class="sidebar desktop-sidebar">
-    <a routerLink="/overview" class="brand" aria-label="FleetOS overview"><app-brand /></a>
-    <ng-container
-      *ngTemplateOutlet="navigation; context: { compact: collapsed(), mobile: false }"
-    />
-  </aside>
-
-  <dialog #mobileNav class="mobile-nav" aria-label="Main navigation">
-    <aside class="sidebar">
-      <div class="cluster">
-        <a
-          routerLink="/overview"
-          class="brand"
-          aria-label="FleetOS overview"
-          (click)="mobileNav.close()"
-          ><app-brand
-        /></a>
-        <button
-          type="button"
-          class="button button-quiet button-icon nav-close push"
-          aria-label="Close navigation"
-          (click)="mobileNav.close()"
-        >
-          <svg class="ui-icon" lucideIcon="x" [size]="20" aria-hidden="true" />
-        </button>
+<mat-sidenav-container class="app-shell" [class.rail-collapsed]="collapsed()">
+  <mat-sidenav
+    id="app-navigation"
+    class="sidebar"
+    [mode]="viewport.mobile() ? 'over' : 'side'"
+    [opened]="!viewport.mobile() || mobileOpen()"
+    [fixedInViewport]="true"
+    [attr.role]="viewport.mobile() ? 'dialog' : null"
+    [attr.aria-modal]="viewport.mobile() ? 'true' : null"
+    aria-label="FleetOS navigation"
+    (closedStart)="drawerClosing()"
+  >
+    <div class="sidebar-inner">
+      <div class="sidebar-brand-row flex items-center justify-between">
+        <a routerLink="/overview" class="sidebar-brand" aria-label="FleetOS overview">
+          <app-brand [compact]="collapsed()" />
+        </a>
+        @if (viewport.mobile()) {
+          <button
+            mat-icon-button
+            type="button"
+            class="nav-close"
+            aria-label="Close navigation"
+            (click)="mobileOpen.set(false)"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
       </div>
-      <ng-container *ngTemplateOutlet="navigation; context: { compact: false, mobile: true }" />
-    </aside>
-  </dialog>
 
-  <div class="app-main">
-    <header class="topbar">
-      <div class="topbar-start">
-        <button
-          type="button"
-          class="button button-quiet button-icon desktop-only"
-          [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-          [attr.title]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
-          (click)="collapsed.set(!collapsed())"
+      <nav class="nav-sections" aria-label="Main navigation">
+        @for (section of nav(); track section.title) {
+          <div class="nav-group">
+            <p class="nav-heading">{{ section.title }}</p>
+            @for (item of section.items; track item.path) {
+              <a
+                class="nav-link"
+                [routerLink]="item.path"
+                routerLinkActive="active"
+                #groupActive="routerLinkActive"
+                ariaCurrentWhenActive="location"
+                [attr.aria-label]="item.title"
+                [matTooltip]="item.title"
+                [matTooltipDisabled]="!collapsed()"
+                matTooltipPosition="right"
+              >
+                <mat-icon>{{ item.icon }}</mat-icon>
+                <span class="nav-label">{{ item.title }}</span>
+              </a>
+              @if (!collapsed() && groupActive.isActive && item.children.length) {
+                <ul class="nav-subsections">
+                  @for (child of item.children; track child.key) {
+                    <li>
+                      <a
+                        class="nav-link nav-child"
+                        [routerLink]="['/', child.group, child.key]"
+                        routerLinkActive="active"
+                        ariaCurrentWhenActive="page"
+                        >{{ child.title }}</a
+                      >
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </div>
+        }
+      </nav>
+
+      <div class="sidebar-end">
+        <a
+          routerLink="/account"
+          class="nav-link"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          aria-label="Account settings"
+          matTooltip="Account settings"
+          [matTooltipDisabled]="!collapsed()"
+          matTooltipPosition="right"
         >
-          <svg
-            class="ui-icon"
-            [lucideIcon]="collapsed() ? 'panel-left-open' : 'panel-left-close'"
-            [size]="20"
-            aria-hidden="true"
-          />
-        </button>
-        <button
-          type="button"
-          class="button button-quiet button-icon mobile-only"
-          aria-label="Open navigation"
-          (click)="mobileNav.showModal()"
-        >
-          <svg class="ui-icon" lucideIcon="menu" [size]="21" aria-hidden="true" />
-        </button>
-        <nav aria-label="Breadcrumb">
+          <mat-icon>settings</mat-icon>
+          <span class="nav-label">Account settings</span>
+        </a>
+      </div>
+    </div>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="app-main">
+    <mat-toolbar class="topbar" role="banner">
+      <div class="topbar-start flex items-center gap-2">
+        @if (viewport.mobile()) {
+          <button
+            mat-icon-button
+            type="button"
+            class="header-icon"
+            aria-label="Open navigation"
+            aria-controls="app-navigation"
+            [attr.aria-expanded]="mobileOpen()"
+            (click)="openNavigation($event)"
+          >
+            <mat-icon>menu</mat-icon>
+          </button>
+        } @else {
+          @let railAction = collapsed() ? 'Expand sidebar' : 'Collapse sidebar';
+          <button
+            mat-icon-button
+            type="button"
+            class="header-icon"
+            [attr.aria-label]="railAction"
+            [matTooltip]="railAction"
+            (click)="toggleRail()"
+          >
+            <mat-icon>{{ collapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+          </button>
+        }
+        <nav class="crumb-trail" aria-label="Breadcrumb">
           <ol class="breadcrumb">
             <li class="breadcrumb-root"><a routerLink="/overview">FleetOS</a></li>
             @for (crumb of breadcrumbs(); track $index; let last = $last) {
               <li>
-                <svg class="ui-icon" lucideIcon="chevron-right" [size]="14" aria-hidden="true" />
+                <mat-icon class="breadcrumb-separator">chevron_right</mat-icon>
                 @if (last) {
                   <span aria-current="page">{{ crumb.title }}</span>
                 } @else {
@@ -71,104 +130,55 @@
           </ol>
         </nav>
       </div>
-      @if (session.user(); as user) {
-        <details class="profile" #profile>
-          <summary aria-label="Account menu">
-            <span class="avatar" aria-hidden="true">{{ initials() }}</span>
-            <span class="profile-label desktop-only"
-              ><strong>{{ user.email }}</strong
-              ><span>{{ user.role }}</span></span
-            >
-            <svg class="ui-icon" lucideIcon="chevron-down" [size]="15" aria-hidden="true" />
-          </summary>
-          <div class="profile-panel">
-            <a
-              routerLink="/account"
-              class="button button-quiet"
-              (click)="profile.removeAttribute('open')"
-            >
-              <svg class="ui-icon" lucideIcon="user-round" [size]="17" aria-hidden="true" /> Account
-              settings
-            </a>
-            <button
-              type="button"
-              class="button button-quiet"
-              [disabled]="signingOut()"
-              (click)="signOut()"
-            >
-              @if (signingOut()) {
-                <span class="spinner" aria-hidden="true"></span>
-              } @else {
-                <svg class="ui-icon" lucideIcon="log-out" [size]="17" aria-hidden="true" />
-              }
-              Sign out
-            </button>
-          </div>
-        </details>
-      }
-    </header>
-    <main #main id="main-content" class="app-content" tabindex="-1"><router-outlet /></main>
-    <footer class="app-footer">
-      <span>FleetOS</span><span>© {{ year }} FleetOS</span>
-    </footer>
-  </div>
-</div>
 
-<ng-template #navigation let-compact="compact" let-mobile="mobile">
-  <nav class="nav-sections" aria-label="Main navigation">
-    @for (section of nav(); track section.title) {
-      <div class="nav-group">
-        <p class="nav-heading">{{ section.title }}</p>
-        @for (item of section.items; track item.path) {
-          <a
-            class="nav-link"
-            [routerLink]="item.path"
-            routerLinkActive="active"
-            #groupActive="routerLinkActive"
-            ariaCurrentWhenActive="location"
-            [attr.aria-label]="item.title"
-            [attr.title]="compact ? item.title : null"
-            (click)="mobile && mobileNav.close()"
+      <div class="topbar-actions flex items-center gap-2">
+        <app-theme-control />
+        @if (session.user(); as user) {
+          <button
+            mat-button
+            type="button"
+            class="profile-trigger"
+            [attr.aria-label]="'Account menu for ' + user.email"
+            [matMenuTriggerFor]="account"
           >
-            <svg class="ui-icon" [lucideIcon]="item.icon" [size]="19" aria-hidden="true" /><span
-              class="nav-label"
-              >{{ item.title }}</span
-            >
-          </a>
-          @if (!compact && groupActive.isActive && item.children.length) {
-            <ul class="nav-subsections">
-              @for (child of item.children; track child.key) {
-                <li>
-                  <a
-                    class="nav-link nav-child"
-                    [routerLink]="['/', child.group, child.key]"
-                    routerLinkActive="active"
-                    ariaCurrentWhenActive="page"
-                    (click)="mobile && mobileNav.close()"
-                    >{{ child.title }}</a
-                  >
-                </li>
-              }
-            </ul>
-          }
+            <span class="profile-inner flex items-center gap-2">
+              <span class="avatar" aria-hidden="true">{{ initials() }}</span>
+              <span class="profile-label">
+                <strong>{{ user.email }}</strong>
+                <span>{{ roleLabel(user.role) }}</span>
+              </span>
+              <mat-icon class="profile-chevron">expand_more</mat-icon>
+            </span>
+          </button>
+          <mat-menu #account="matMenu" aria-label="Account">
+            <a mat-menu-item routerLink="/account">
+              <mat-icon>person</mat-icon>
+              <span>Account settings</span>
+            </a>
+            <button mat-menu-item type="button" [disabled]="signingOut()" (click)="signOut()">
+              <mat-icon>logout</mat-icon>
+              <span>{{ signingOut() ? 'Signing out…' : 'Sign out' }}</span>
+            </button>
+          </mat-menu>
         }
       </div>
+    </mat-toolbar>
+
+    <main #main id="main-content" class="app-content" tabindex="-1"><router-outlet /></main>
+    <footer class="app-footer"><span>© {{ year }} FleetOS</span></footer>
+    @if (shortcuts().length > 1) {
+      <nav class="mobile-shortcuts" aria-label="Quick navigation">
+        @for (item of shortcuts(); track item.path) {
+          <a
+            [routerLink]="item.path"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="location"
+          >
+            <mat-icon>{{ item.icon }}</mat-icon>
+            {{ item.title }}
+          </a>
+        }
+      </nav>
     }
-  </nav>
-  <div class="sidebar-end">
-    <a
-      routerLink="/account"
-      class="nav-link"
-      routerLinkActive="active"
-      ariaCurrentWhenActive="page"
-      aria-label="Account settings"
-      [attr.title]="compact ? 'Account settings' : null"
-      (click)="mobile && mobileNav.close()"
-    >
-      <svg class="ui-icon" lucideIcon="settings" [size]="19" aria-hidden="true" /><span
-        class="nav-label"
-        >Account settings</span
-      >
-    </a>
-  </div>
-</ng-template>
+  </mat-sidenav-content>
+</mat-sidenav-container>

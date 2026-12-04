@@ -1,90 +1,26 @@
-@use 'tokens' as tokens;
+@use 'breakpoints';
 
-.auth-layout {
-  display: grid;
-  grid-template-columns: minmax(25rem, 0.92fr) minmax(0, 1fr);
-  min-block-size: 100dvh;
-  background: var(--color-surface);
-}
-.auth-main {
-  display: grid;
-  grid-template-rows: auto 1fr auto;
-  padding: var(--space-8) clamp(var(--space-6), 4vw, var(--space-16));
-  gap: var(--space-6);
-}
-.auth-form {
-  align-self: center;
-  justify-self: center;
-  inline-size: min(100%, 26rem);
-  gap: var(--space-6);
-}
-.auth-form h1 {
-  font-size: var(--text-3xl);
-}
-.auth-form header p {
-  margin-block-start: var(--space-3);
-}
-.auth-footer {
-  color: var(--color-muted);
-  font-size: var(--text-sm);
-}
-.auth-art {
-  margin: var(--space-4) var(--space-4) var(--space-4) 0;
-  min-block-size: 36rem;
-  overflow: hidden;
-  border-radius: var(--radius-xl);
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-items: end;
-  background: var(--color-sidebar);
-  color: var(--color-photo-text);
-}
-.auth-art img {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  z-index: -2;
-}
-.auth-art::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(0deg, var(--color-photo-overlay), transparent 62%);
-}
-.auth-art-copy {
-  padding: clamp(var(--space-6), 4vw, var(--space-16));
-  max-inline-size: 38rem;
-}
-.auth-art-copy h2 {
-  font-size: var(--text-3xl);
-}
-.auth-art-copy p {
-  margin-block-start: var(--space-3);
-}
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: clamp(var(--space-3), 1.5vw, var(--space-4));
 }
 .kpi-card {
   display: grid;
+  align-content: start;
   gap: var(--space-2);
-  padding: var(--space-5);
+  padding: clamp(var(--space-3), 1.75vw, var(--space-5));
 }
 .kpi-card .kpi-label {
   margin-block-start: var(--space-2);
   color: var(--color-secondary);
   font-size: var(--text-sm);
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
 }
 .kpi-value {
   font-family: var(--font-heading);
   font-size: var(--text-2xl);
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   line-height: 1.05;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
@@ -96,8 +32,12 @@
 }
 .dashboard-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
+}
+.dashboard-grid > *,
+.dashboard-section > * {
+  min-inline-size: 0;
 }
 .dashboard-section {
   display: grid;
@@ -110,29 +50,20 @@
   margin-block-end: var(--space-3);
 }
 .date-chip {
-  cursor: default;
-}
-.date-chip:hover {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
-}
-.chart {
-  display: block;
-  inline-size: 100%;
-  min-block-size: 10rem;
+  color: var(--color-secondary);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
 }
 .chart-grid {
   stroke: var(--color-border);
 }
-.chart-fill {
-  fill: var(--color-chart-1);
-}
-.chart-label {
-  fill: var(--color-muted);
-  font: var(--text-sm) var(--font-body);
-}
 .distribution {
   display: grid;
-  grid-template-columns: minmax(7rem, 0.9fr) minmax(0, 1fr);
+  grid-template-columns: minmax(5rem, 0.8fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-4);
 }
@@ -150,7 +81,7 @@
 }
 .donut text {
   fill: var(--color-text);
-  font: 800 1.5rem var(--font-heading);
+  font: var(--weight-bold) var(--text-xl) var(--font-heading);
 }
 .chart-segment-1 {
   stroke: var(--color-chart-1);
@@ -188,9 +119,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 .chart-legend strong {
   margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
 }
 .chart-key {
   inline-size: var(--space-2);
@@ -239,22 +172,8 @@
   display: grid;
   place-items: center;
 }
-@media (max-width: tokens.$tablet) {
+@media (min-width: breakpoints.$lg) {
   .dashboard-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .distribution {
-    max-inline-size: 32rem;
-  }
-}
-@media (max-width: tokens.$mobile) {
-  .auth-layout {
-    display: block;
-  }
-  .auth-main {
-    min-block-size: 100dvh;
-  }
-  .auth-art {
-    display: none;
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   }
 }

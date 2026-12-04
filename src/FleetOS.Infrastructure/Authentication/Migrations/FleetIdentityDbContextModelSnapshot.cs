@@ -23,6 +23,47 @@ namespace FleetOS.Infrastructure.Authentication.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("FleetOS.Infrastructure.Authentication.StaffRoleAccess", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Grants")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("RoleId");
+
+                    b.ToTable("StaffRoleAccess", "auth");
+
+                    b.HasData(
+                        new
+                        {
+                            RoleId = new Guid("606d9008-1860-4bc3-9ab6-c5c45dfa9920"),
+                            Grants = 127
+                        },
+                        new
+                        {
+                            RoleId = new Guid("e7351b71-e2a3-48e2-a87a-b01b1c46d109"),
+                            Grants = 7
+                        },
+                        new
+                        {
+                            RoleId = new Guid("ea89b383-71fe-4705-93fb-b44c323b6508"),
+                            Grants = 12
+                        },
+                        new
+                        {
+                            RoleId = new Guid("a1b49403-e713-4eee-aadd-d6a956c592b2"),
+                            Grants = 1
+                        });
+                });
+
             modelBuilder.Entity("FleetOS.Infrastructure.Authentication.StaffSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -157,6 +198,13 @@ namespace FleetOS.Infrastructure.Authentication.Migrations
                     b.HasData(
                         new
                         {
+                            Id = new Guid("33161ca0-db27-4e43-b7e6-0991f5bb7c61"),
+                            ConcurrencyStamp = "33161ca0-db27-4e43-b7e6-0991f5bb7c61",
+                            Name = "SuperAdmin",
+                            NormalizedName = "SUPERADMIN"
+                        },
+                        new
+                        {
                             Id = new Guid("606d9008-1860-4bc3-9ab6-c5c45dfa9920"),
                             ConcurrencyStamp = "606d9008-1860-4bc3-9ab6-c5c45dfa9920",
                             Name = "Admin",
@@ -287,6 +335,15 @@ namespace FleetOS.Infrastructure.Authentication.Migrations
                     b.HasKey("UserId", "LoginProvider", "Name");
 
                     b.ToTable("AspNetUserTokens", "auth");
+                });
+
+            modelBuilder.Entity("FleetOS.Infrastructure.Authentication.StaffRoleAccess", b =>
+                {
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)
+                        .WithOne()
+                        .HasForeignKey("FleetOS.Infrastructure.Authentication.StaffRoleAccess", "RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FleetOS.Infrastructure.Authentication.StaffSession", b =>

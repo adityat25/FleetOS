@@ -15,5 +15,5 @@ public interface IVehicleOdometerService
 
     Task<Result<VehicleOdometerDetailDto>> GetByIdAsync(Guid id,CancellationToken cancellationToken = default);
 
-    Task<Result<PagedResult<VehicleOdometerDto>>> GetAllAsync(PagedRequest filter, CancellationToken cancellationToken = default);
+    Task<Result<PagedResult<VehicleOdometerDto>>> GetAllAsync(VehicleOdometerQuery filter, CancellationToken cancellationToken = default);
 }

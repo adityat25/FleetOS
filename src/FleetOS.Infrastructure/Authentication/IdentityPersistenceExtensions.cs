@@ -33,6 +33,7 @@ public static class IdentityPersistenceExtensions
             options.ValidationInterval = TimeSpan.Zero);
 
         services.AddScoped<StaffAccounts>();
+        services.AddScoped<StaffRolePermissions>();
         return services;
     }
 }

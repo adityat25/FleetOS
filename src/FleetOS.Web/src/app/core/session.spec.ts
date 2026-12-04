@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Authorization, permission } from './access';
-import { SessionService, StaffIdentity, sessionInterceptor } from './session';
+import type { StaffIdentity } from './models/session.model';
+import { SessionService, sessionInterceptor } from './session';
 
 const viewer: StaffIdentity = {
   id: 'staff-id',
@@ -84,6 +85,15 @@ describe('FleetOS session', () => {
     expect(session.user()).toBeNull();
   });
 
+  it('sends a username when the sign-in identifier is not an email', () => {
+    session.login(' test ', 'password').subscribe();
+    flushCsrf('anonymous-csrf');
+    const login = http.expectOne('/api/auth/login');
+    expect(login.request.body).toEqual({ username: 'test', password: 'password' });
+    login.flush(token);
+    http.expectOne('/api/auth/me').flush(viewer);
+  });
+
   it('redirects once if concurrent API requests cannot refresh an expired session', () => {
     session.restore().subscribe();
     flushRestore();
@@ -115,7 +125,9 @@ describe('FleetOS session', () => {
     flushCsrf();
     const refresh = http.expectOne(refreshUrl);
     expect(refresh.request.body).toEqual({ sessionId: 'session-id' });
-    refresh.flush({ ...token, accessToken: 'rotated-jwt' });
+    const permissions = [permission.read, permission.costs];
+    refresh.flush({ ...token, accessToken: 'rotated-jwt', permissions });
+    expect(session.user()?.permissions).toEqual(permissions);
     const retry = http.expectOne('/api/trips');
     expect(retry.request.headers.get('Authorization')).toBe('Bearer rotated-jwt');
     retry.flush([]);

@@ -28,6 +28,8 @@ internal sealed class PaymentAllocationRepository(FleetDbContext context)
 
     public Task<PaymentAllocation?> GetWithInvoiceAsync(Guid id, CancellationToken cancellationToken) =>
         Entities
+            .Include(x => x.Payment)
             .Include(x => x.Invoice)
+            .ThenInclude(x => x.PaymentAllocations)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 }

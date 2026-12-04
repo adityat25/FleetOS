@@ -1,16 +1,20 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/session';
-import { PageHeader } from '../../shared/ui';
+import { ThemeService } from '../../core/theme';
+import { PageHeader, readableLabel } from '../../shared/ui';
 
 @Component({
   selector: 'app-account',
-  imports: [PageHeader, RouterLink],
+  imports: [MatButtonModule, MatFormFieldModule, MatSelectModule, PageHeader, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header
       title="Account settings"
-      description="Review your staff account and password options."
+      description="Manage your appearance preference and review your staff account."
     />
     @if (session.user(); as account) {
       <div class="stack">
@@ -23,9 +27,23 @@ import { PageHeader } from '../../shared/ui';
             </div>
             <div>
               <dt>Role</dt>
-              <dd>{{ account.role }}</dd>
+              <dd>{{ roleLabel(account.role) }}</dd>
             </div>
           </dl>
+        </section>
+        <section class="card card-padding stack">
+          <div class="card-title">
+            <h2>Appearance</h2>
+            <p>Choose how FleetOS looks on this browser.</p>
+          </div>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic" class="max-w-xs">
+            <mat-label>Theme</mat-label>
+            <mat-select [value]="theme.preference()" (selectionChange)="theme.setPreference($event.value)">
+              <mat-option value="system">System</mat-option>
+              <mat-option value="light">Light</mat-option>
+              <mat-option value="dark">Dark</mat-option>
+            </mat-select>
+          </mat-form-field>
         </section>
         <section class="card card-padding stack">
           <div class="card-title">
@@ -33,7 +51,7 @@ import { PageHeader } from '../../shared/ui';
             <p>Use a one-time setup code issued by a FleetOS administrator.</p>
           </div>
           <div>
-            <a class="button button-secondary" routerLink="/set-password"
+            <a mat-stroked-button routerLink="/set-password"
               >Set up or reset password</a
             >
           </div>
@@ -44,4 +62,6 @@ import { PageHeader } from '../../shared/ui';
 })
 export class Account {
   protected readonly session = inject(SessionService);
+  protected readonly theme = inject(ThemeService);
+  protected readonly roleLabel = readableLabel;
 }

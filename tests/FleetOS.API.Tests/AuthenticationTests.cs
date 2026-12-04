@@ -8,30 +8,119 @@ using FleetOS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace FleetOS.API.Tests;
 
 public sealed class AuthenticationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DevelopmentSeedCreatesOrUpgradesTheSameSuperAdminAccount(bool upgradeExisting)
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = testHost.CreateHttpsClient();
+            const string password = "password";
+            string? legacyHash = null;
+            string? legacyToken = null;
+            if (upgradeExisting)
+            {
+                await using (var scope = testHost.Services.CreateAsyncScope())
+                {
+                    var users = scope.ServiceProvider.GetRequiredService<UserManager<StaffUser>>();
+                    var legacy = new StaffUser
+                    {
+                        Id = StaffAccounts.DevelopmentAccountId,
+                        UserName = "admin",
+                        Email = "admin@fleetos.local",
+                        EmailConfirmed = true
+                    };
+                    legacy.PasswordHash = legacyHash = users.PasswordHasher.HashPassword(legacy, password);
+                    Assert.True((await users.CreateAsync(legacy)).Succeeded);
+                    Assert.True((await users.AddToRoleAsync(legacy, FleetRoles.Admin)).Succeeded);
+                }
+
+                using var oldLogin = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "admin", password });
+                var previousSession = await ReadJsonAsync(oldLogin);
+                legacyToken = previousSession.GetProperty("accessToken").GetString();
+            }
+
+            string? originalHash;
+            await using (var scope = testHost.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                var result = await accounts.SeedDevelopmentAccountAsync(CancellationToken.None);
+                Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Description)));
+
+                var db = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
+                var user = await db.Users.SingleAsync();
+                Assert.Equal(StaffAccounts.DevelopmentAccountId, user.Id);
+                Assert.Equal("test", user.UserName);
+                originalHash = user.PasswordHash;
+                Assert.NotNull(originalHash);
+                Assert.NotEqual(password, originalHash);
+                if (legacyHash is not null)
+                    Assert.Equal(legacyHash, originalHash);
+            }
+
+            await using (var scope = testHost.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                Assert.True((await accounts.SeedDevelopmentAccountAsync(CancellationToken.None)).Succeeded);
+                var db = scope.ServiceProvider.GetRequiredService<FleetIdentityDbContext>();
+                Assert.Equal(originalHash, (await db.Users.SingleAsync()).PasswordHash);
+            }
+
+            if (legacyToken is not null)
+            {
+                using var oldSession = testHost.CreateHttpsClient(handleCookies: false);
+                oldSession.DefaultRequestHeaders.Authorization = new("Bearer", legacyToken);
+                Assert.Equal(HttpStatusCode.Unauthorized, (await oldSession.GetAsync("/api/auth/me")).StatusCode);
+            }
+
+            using var invalidLogin = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "admin", password });
+            Assert.Equal(HttpStatusCode.Unauthorized, invalidLogin.StatusCode);
+            using var login = await SendAsync(client, HttpMethod.Post, "/api/auth/login", new { username = "test", password });
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            var access = await ReadJsonAsync(login);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", access.GetProperty("accessToken").GetString());
+            var userInfo = await ReadJsonAsync(await client.GetAsync("/api/auth/me"));
+            Assert.Equal(FleetRoles.SuperAdmin, userInfo.GetProperty("role").GetString());
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/staff")).StatusCode);
+
+            await using var bootstrapScope = testHost.Services.CreateAsyncScope();
+            var bootstrap = bootstrapScope.ServiceProvider.GetRequiredService<StaffAccounts>();
+            Assert.True((await bootstrap.BootstrapSuperAdminAsync("regular-super@example.test", "Fleet-Bootstrap!2026", CancellationToken.None)).Succeeded);
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
     [Fact]
     public async Task StaffCookiesEnforceRolesCsrfAndAccountRevocation()
     {
-        await using var factory = new AuthApiFactory();
+        await using var testHost = new FleetApiTestHost();
         try
         {
-            using var admin = factory.CreateHttpsClient();
-            using var viewer = factory.CreateHttpsClient();
-            using var finance = factory.CreateHttpsClient();
-            using var operations = factory.CreateHttpsClient();
+            using var admin = testHost.CreateHttpsClient();
+            using var viewer = testHost.CreateHttpsClient();
+            using var finance = testHost.CreateHttpsClient();
+            using var operations = testHost.CreateHttpsClient();
             const string adminEmail = "admin@example.test";
             var password = $"Fleet!{Guid.NewGuid():N}9a";
 
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
                 var bootstrap = await accounts.BootstrapAdminAsync(adminEmail, password, CancellationToken.None);
@@ -48,11 +137,21 @@ public sealed class AuthenticationTests
 
             Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/api/trips")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync("/hangfire/")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized,
+                (await admin.GetAsync("/api/dashboard/maintenance-predictions")).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest,
                 (await admin.PostAsJsonAsync("/api/auth/login", new { email = adminEmail, password })).StatusCode);
 
             await LoginAsync(admin, adminEmail, password);
             Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/hangfire/")).StatusCode);
+            const string jobTableExists = "SELECT CASE WHEN OBJECT_ID(N'HangFire.Job', N'U') IS NULL THEN 0 ELSE 1 END AS [Value]";
+            await using (var fleet = testHost.CreateFleetContext())
+            await using (var jobs = testHost.CreateJobsContext())
+            {
+                Assert.Equal(0, await fleet.Database.SqlQueryRaw<int>(jobTableExists).SingleAsync());
+                Assert.Equal(1, await jobs.Database.SqlQueryRaw<int>(jobTableExists).SingleAsync());
+            }
+
             var roleList = await ReadJsonAsync(await admin.GetAsync("/api/staff/roles"));
             var roles = roleList.EnumerateArray().ToDictionary(
                 role => role.GetProperty("name").GetString()!,
@@ -66,6 +165,8 @@ public sealed class AuthenticationTests
             Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/invoices")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/staff")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/hangfire/")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await viewer.GetAsync("/api/dashboard/maintenance-predictions")).StatusCode);
             using var forbidden = await SendAsync(viewer, HttpMethod.Post, "/api/customers", new { });
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await finance.GetAsync("/api/invoices")).StatusCode);
@@ -108,7 +209,7 @@ public sealed class AuthenticationTests
             Assert.Contains(opsUser.GetProperty("permissions").EnumerateArray(),
                 permission => permission.GetString() == FleetPermissions.OperationsWrite);
 
-            await using (var scope = factory.Services.CreateAsyncScope())
+            await using (var scope = testHost.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<FleetDbContext>();
                 var customer = await db.Customers.SingleAsync(entity => entity.Id == customerId);
@@ -161,7 +262,110 @@ public sealed class AuthenticationTests
         }
         finally
         {
-            await factory.DeleteTestDatabaseAsync();
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task RoleAccessUpdatesLivePermissionsAndProtectsSuperAdmin()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            const string adminEmail = "role-admin@example.test";
+            const string superEmail = "role-super@example.test";
+            const string password = "Fleet-Role-Access!2026";
+            const string endpoint = "/api/role-access";
+            using var admin = testHost.CreateHttpsClient();
+            using var super = testHost.CreateHttpsClient();
+            using var viewer = testHost.CreateHttpsClient();
+
+            await using (var scope = testHost.Services.CreateAsyncScope())
+            {
+                var accounts = scope.ServiceProvider.GetRequiredService<StaffAccounts>();
+                Assert.True((await accounts.BootstrapAdminAsync(adminEmail, password, CancellationToken.None)).Succeeded);
+                Assert.True((await accounts.BootstrapSuperAdminAsync(superEmail, password, CancellationToken.None)).Succeeded);
+                Assert.False((await accounts.BootstrapSuperAdminAsync("second@example.test", password, CancellationToken.None)).Succeeded);
+            }
+
+            await LoginAsync(admin, adminEmail, password);
+            var superLogin = await LoginAsync(super, superEmail, password);
+            super.DefaultRequestHeaders.Authorization = new("Bearer", superLogin.AccessToken);
+            var adminProfile = await ReadJsonAsync(await admin.GetAsync("/api/auth/me"));
+            var superProfile = await ReadJsonAsync(await super.GetAsync("/api/auth/me"));
+            Assert.Equal(FleetRoles.SuperAdmin, superProfile.GetProperty("role").GetString());
+            Assert.Equal(FleetPermissions.Configurable.Count + 1, superProfile.GetProperty("permissions").GetArrayLength());
+
+            var data = await ReadJsonAsync(await admin.GetAsync(endpoint));
+            var roles = data.GetProperty("roles").EnumerateArray().ToDictionary(role => role.GetProperty("name").GetString()!);
+            Assert.Equal(5, roles.Count);
+            Assert.Equal(JsonValueKind.Null, roles[FleetRoles.SuperAdmin].GetProperty("version").ValueKind);
+            var viewerRole = roles[FleetRoles.Viewer];
+            var viewerRoleId = viewerRole.GetProperty("id").GetGuid();
+            var viewerVersion = viewerRole.GetProperty("version").GetString();
+            var superRoleId = roles[FleetRoles.SuperAdmin].GetProperty("id").GetGuid();
+            var superId = superProfile.GetProperty("id").GetGuid();
+            var adminId = adminProfile.GetProperty("id").GetGuid();
+            await InviteAndSignInAsync(admin, viewer, "role-viewer@example.test", viewerRoleId, password);
+            var viewerLogin = await LoginAsync(viewer, "role-viewer@example.test", password);
+            viewer.DefaultRequestHeaders.Authorization = new("Bearer", viewerLogin.AccessToken);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/payments")).StatusCode);
+
+            var grants = new[] { FleetPermissions.OperationsRead, FleetPermissions.OperationalCosts, FleetPermissions.Billing };
+            using var saved = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = grants, version = viewerVersion });
+            Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync("/api/payments")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(endpoint)).StatusCode);
+            var updatedProfile = await ReadJsonAsync(await viewer.GetAsync("/api/auth/me"));
+            Assert.Equal(grants.Order(), updatedProfile.GetProperty("permissions").EnumerateArray()
+                .Select(entry => entry.GetString()!).Order());
+
+            using var stale = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = Array.Empty<string>(), version = viewerVersion });
+            Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+
+            data = await ReadJsonAsync(await admin.GetAsync(endpoint));
+            viewerVersion = data.GetProperty("roles").EnumerateArray().Single(row => row.GetProperty("id").GetGuid() == viewerRoleId)
+                .GetProperty("version").GetString();
+            using var invalid = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = new[] { FleetPermissions.Admin }, version = viewerVersion });
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            using var revoke = await SendAsync(admin, HttpMethod.Put, $"{endpoint}/{viewerRoleId}",
+                new { permissions = new[] { FleetPermissions.OperationsRead }, version = viewerVersion });
+            Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/payments")).StatusCode);
+
+            using var invite = await SendAsync(admin, HttpMethod.Post, "/api/staff/invitations",
+                new { email = "unapproved-super@example.test", roleId = superRoleId });
+            using var promote = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{adminId}",
+                new { roleId = superRoleId, isEnabled = true });
+            using var demote = await SendAsync(admin, HttpMethod.Put, $"/api/staff/{superId}",
+                new { roleId = viewerRoleId, isEnabled = false });
+            using var reset = await SendAsync(admin, HttpMethod.Post, $"/api/staff/{superId}/password-setup", null);
+            using var editSuper = await SendAsync(super, HttpMethod.Put, $"{endpoint}/{superRoleId}",
+                new { permissions = Array.Empty<string>(), version = "AAAAAAAAAAA=" });
+            Assert.All(new[] { invite, promote, demote, reset, editSuper },
+                response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
+
+            using var lastSuper = await SendAsync(super, HttpMethod.Put, $"/api/staff/{superId}",
+                new { roleId = superRoleId, isEnabled = false });
+            Assert.Equal(HttpStatusCode.Conflict, lastSuper.StatusCode);
+
+            var adminRole = roles[FleetRoles.Admin];
+            using var limitAdmin = await SendAsync(super, HttpMethod.Put, $"{endpoint}/{adminRole.GetProperty("id").GetGuid()}",
+                new { permissions = Array.Empty<string>(), version = adminRole.GetProperty("version").GetString() });
+            Assert.Equal(HttpStatusCode.NoContent, limitAdmin.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/api/vehicles")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await super.GetAsync("/api/vehicles")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await super.GetAsync("/api/payments")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await super.GetAsync("/api/dashboard/maintenance-predictions")).StatusCode);
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
         }
     }
 
@@ -220,30 +424,37 @@ public sealed class AuthenticationTests
         }
     }
 
-    internal sealed class AuthApiFactory(
+    internal sealed class FleetApiTestHost(
         IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? clock = null) : WebApplicationFactory<Program>
     {
-        private readonly string connection = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder
+        private readonly string fleetConnection = CreateConnectionString("FleetOS_AuthTests");
+        private readonly string jobsConnection = CreateConnectionString("FleetOS_JobsTests");
+
+        protected override IHost CreateHost(IHostBuilder builder)
         {
-            DataSource = Environment.GetEnvironmentVariable("FLEETOS_TEST_SQL_SERVER") ?? @"(localdb)\MSSQLLocalDB",
-            InitialCatalog = $"FleetOS_AuthTests_{Guid.NewGuid():N}",
-            IntegratedSecurity = true,
-            TrustServerCertificate = true
-        }.ConnectionString;
+            using var jobs = CreateJobsContext();
+            jobs.Database.EnsureCreated();
+            return base.CreateHost(builder);
+        }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment("Development");
             builder.ConfigureAppConfiguration((_, config) =>
             {
-                config.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = connection });
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = fleetConnection,
+                    ["ConnectionStrings:HangfireConnection"] = jobsConnection
+                });
                 if (overrides is not null)
                     config.AddInMemoryCollection(overrides);
             });
             builder.ConfigureServices(services =>
             {
                 services.RemoveAll<IQdrantService>();
-                services.AddSingleton<IQdrantService, NoOpQdrant>();
+                services.AddScoped<IQdrantService>(_ =>
+                    throw new InvalidOperationException("Fleet and authentication endpoints must work without Qdrant."));
                 if (clock is not null)
                 {
                     services.RemoveAll<TimeProvider>();
@@ -259,25 +470,26 @@ public sealed class AuthenticationTests
             HandleCookies = handleCookies
         });
 
-        public async Task DeleteTestDatabaseAsync()
+        public async Task DeleteTestDatabasesAsync()
         {
-            await using var db = CreateFleetContext();
-            if (await db.Database.CanConnectAsync())
-                await db.Database.EnsureDeletedAsync();
+            await using var fleet = CreateFleetContext();
+            await using var jobs = CreateJobsContext();
+            await jobs.Database.EnsureDeletedAsync();
+            await fleet.Database.EnsureDeletedAsync();
         }
 
         public FleetDbContext CreateFleetContext() =>
-            new(new DbContextOptionsBuilder<FleetDbContext>().UseSqlServer(connection).Options);
-    }
+            new(new DbContextOptionsBuilder<FleetDbContext>().UseSqlServer(fleetConnection).Options);
 
-    private sealed class NoOpQdrant : IQdrantService
-    {
-        public Task CreateCollectionsAsync() => Task.CompletedTask;
+        public DbContext CreateJobsContext() =>
+            new(new DbContextOptionsBuilder().UseSqlServer(jobsConnection).Options);
 
-        public Task StoreAsync(string collection, Guid id, float[] embedding, Dictionary<string, object> payload) =>
-            throw new NotSupportedException();
-
-        public Task<List<string>> SearchAsync(string collection, float[] embedding, int limit = 5) =>
-            throw new NotSupportedException();
+        private static string CreateConnectionString(string databasePrefix) => new SqlConnectionStringBuilder
+        {
+            DataSource = Environment.GetEnvironmentVariable("FLEETOS_TEST_SQL_SERVER") ?? @"(localdb)\MSSQLLocalDB",
+            InitialCatalog = $"{databasePrefix}_{Guid.NewGuid():N}",
+            IntegratedSecurity = true,
+            TrustServerCertificate = true
+        }.ConnectionString;
     }
 }

@@ -1,47 +1,39 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
-import { LucideDynamicIcon } from '@lucide/angular';
-import { map, switchMap } from 'rxjs';
+import { of, switchMap } from 'rxjs';
 import { Authorization, HasPermission, permission } from '../../core/access';
 import { Api } from '../../core/api';
 import { load } from '../../core/load-state';
-import { column, DataRow, valueLabel } from '../../shared/records';
+import type { Permission } from '../../core/models/access.model';
+import { financeSeries, FinanceTrend } from '../../shared/finance-trend';
+import type { DataRow } from '../../shared/models/records.model';
+import { column, valueLabel } from '../../shared/records';
 import { Table } from '../../shared/table';
-import { Loading, PageHeader, readableLabel, State } from '../../shared/ui';
+import { Loading, MetricCard, PageHeader, readableLabel, State } from '../../shared/ui';
+import { MaintenancePredictions } from './maintenance-predictions';
+import type {
+  FleetKpis,
+  FleetSummary,
+  Metric,
+  MonthlyProfit,
+  RecentTrip,
+  StatusCount,
+} from './models/dashboard.model';
 
-interface FleetSummary {
-  fleet: { totalVehicles: number; availableVehicles: number; vehiclesOnTrip: number };
-  drivers: { totalDrivers: number; availableDrivers: number; driversOnTrip: number };
-  trips: { tripsThisMonth: number };
-}
-interface StatusCount {
-  status: string;
-  count: number;
-}
-interface RecentTrip {
-  tripId: string;
-  tripNumber: string;
-  vehicleNumber: string;
-  driverName: string;
-  customerName: string;
-  status: string;
-  revenue?: number;
-}
-interface MonthlyProfit {
-  year: number;
-  month: number;
-  revenue: number;
-  expense: number;
-  profit: number;
-}
-interface Metric {
-  icon: string;
-  label: string;
-  value: string;
-  note: string;
-}
+const statusColors: Record<string, number> = {
+  available: 1,
+  ontrip: 4,
+  undermaintenance: 3,
+  onleave: 3,
+  breakdown: 5,
+  inactive: 6,
+  sold: 2,
+  terminated: 2,
+};
 
 @Component({
   selector: 'app-distribution',
@@ -52,14 +44,14 @@ interface Metric {
       <figure class="distribution">
         <svg viewBox="0 0 120 120" class="donut" aria-hidden="true">
           <circle class="donut-track" cx="60" cy="60" r="47" />
-          @for (segment of segments(); track segment.status; let index = $index) {
+          @for (segment of segments(); track segment.status) {
             <circle
               cx="60"
               cy="60"
               r="47"
               pathLength="100"
               transform="rotate(-90 60 60)"
-              [class]="'chart-segment-' + ((index % 6) + 1)"
+              [class]="segment.colorClass"
               [attr.stroke-dasharray]="segment.percent + ' 100'"
               [attr.stroke-dashoffset]="-segment.start"
             />
@@ -68,10 +60,10 @@ interface Metric {
         </svg>
         <figcaption>
           <ul class="chart-legend">
-            @for (item of segments(); track item.status; let index = $index) {
+            @for (item of segments(); track item.status) {
               <li>
                 <span
-                  [class]="'chart-key chart-segment-' + ((index % 6) + 1)"
+                  [class]="'chart-key ' + item.colorClass"
                   aria-hidden="true"
                 ></span>
                 <span>{{ label(item.status) }}</span
@@ -99,7 +91,8 @@ export class Distribution {
       .filter((item) => item.count > 0)
       .map((item) => {
         const percent = (item.count * 100) / this.total();
-        const segment = { ...item, start, percent };
+        const status = item.status.toLowerCase().replace(/[^a-z]/g, '');
+        const segment = { ...item, start, percent, colorClass: 'chart-segment-' + (statusColors[status] ?? 6) };
         start += percent;
         return segment;
       });
@@ -111,9 +104,13 @@ export class Distribution {
   imports: [
     DatePipe,
     Distribution,
+    FinanceTrend,
     HasPermission,
     Loading,
-    LucideDynamicIcon,
+    MatButtonModule,
+    MatIconModule,
+    MaintenancePredictions,
+    MetricCard,
     PageHeader,
     RouterLink,
     State,
@@ -125,25 +122,28 @@ export class Distribution {
 export class Dashboard {
   private readonly api = inject(Api);
   private readonly auth = inject(Authorization);
-  protected readonly ops = this.auth.has(permission.read);
-  protected readonly billing = this.auth.has(permission.billing);
+  protected readonly ops = computed(() => this.auth.has(permission.read));
+  protected readonly billing = computed(() => this.auth.has(permission.billing));
+  protected readonly maintenanceAccess = permission.maintenancePredictions;
+  protected readonly jobsAccess = permission.jobs;
   protected readonly write = permission.write;
   protected readonly today = new Date();
   private readonly refresh = signal(0);
-  private readonly updates = toObservable(this.refresh);
-  protected readonly summary = this.ops ? this.fetch<FleetSummary>('summary') : null;
-  protected readonly vehicles = this.ops
-    ? this.fetch<readonly StatusCount[]>('vehicle-status')
-    : null;
-  protected readonly drivers = this.ops
-    ? this.fetch<readonly StatusCount[]>('driver-status')
-    : null;
-  protected readonly finance = this.billing
-    ? this.fetch<readonly MonthlyProfit[]>('monthly-profit')
-    : null;
-  protected readonly recent = this.ops ? this.fetch<readonly RecentTrip[]>('recent-trips') : null;
+  protected readonly summary = this.fetch<FleetSummary>('dashboard/summary', permission.read);
+  protected readonly vehicles = this.fetch<readonly StatusCount[]>('dashboard/vehicle-status', permission.read);
+  protected readonly drivers = this.fetch<readonly StatusCount[]>('dashboard/driver-status', permission.read);
+  protected readonly finance = this.fetch<readonly MonthlyProfit[]>('dashboard/monthly-profit', permission.billing);
+  protected readonly recent = this.fetch<readonly RecentTrip[]>('dashboard/recent-trips', permission.read);
+  protected readonly fleetKpis = this.fetch<FleetKpis>('analytics/fleet-kpis', permission.billing);
+  protected readonly performance = computed(() => {
+    const result = this.fleetKpis();
+    return result?.state === 'ready' ? result.data : null;
+  });
+  protected readonly financeSeries = financeSeries;
+  protected readonly format = valueLabel;
+  protected readonly utilization = column('fleetUtilizationPercentage', 'Fleet utilization', 'percentage');
   protected readonly recentRows = computed<readonly DataRow[]>(() => {
-    const state = this.recent?.();
+    const state = this.recent();
     return state?.state === 'ready' ? state.data.map((row) => ({ ...row, id: row.tripId })) : [];
   });
   protected readonly tripColumns = [
@@ -154,11 +154,11 @@ export class Dashboard {
     column('status', 'Status', 'badge'),
   ];
   protected readonly financeRows = computed<readonly DataRow[]>(() => {
-    const state = this.finance?.();
+    const state = this.finance();
     if (state?.state !== 'ready') return [];
     return state.data.slice(-6).map((row) => ({
       ...row,
-      id: row.year + '-' + row.month,
+      id: row.year + '-' + String(row.month).padStart(2, '0'),
       monthLabel: new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(
         new Date(row.year, row.month - 1, 1),
       ),
@@ -171,36 +171,36 @@ export class Dashboard {
     column('profit', 'Profit', 'money'),
   ];
   protected readonly metrics = computed<readonly Metric[]>(() => {
-    const summary = this.summary?.();
-    if (summary?.state === 'ready') {
+    const summary = this.summary();
+    if (this.ops() && summary?.state === 'ready') {
       const { fleet, drivers, trips } = summary.data;
       return [
         this.metric(
-          'car-front',
+          'local_shipping',
           'Total vehicles',
           fleet.totalVehicles,
           fleet.availableVehicles + ' available',
         ),
         this.metric('route', 'Vehicles on trip', fleet.vehiclesOnTrip, 'Current fleet status'),
         this.metric(
-          'users',
+          'group',
           'Total drivers',
           drivers.totalDrivers,
           drivers.availableDrivers + ' available',
         ),
-        this.metric('calendar-days', 'Trips this month', trips.tripsThisMonth, 'By booking date'),
+        this.metric('calendar_month', 'Trips this month', trips.tripsThisMonth, 'By booking date'),
       ];
     }
-    const finance = this.finance?.();
+    const finance = this.finance();
     const month = finance?.state === 'ready' ? finance.data.at(-1) : undefined;
-    if (!this.ops && month) {
+    if (!this.ops() && this.billing() && month) {
       const note = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(
         new Date(month.year, month.month - 1, 1),
       );
       return [
-        this.metric('wallet', 'Revenue', month.revenue, note, true),
-        this.metric('receipt-text', 'Expenses', month.expense, note, true),
-        this.metric('chart-no-axes-column-increasing', 'Profit', month.profit, note, true),
+        this.metric('account_balance_wallet', 'Revenue', month.revenue, note, true),
+        this.metric('receipt_long', 'Expenses', month.expense, note, true),
+        this.metric('monitoring', 'Profit', month.profit, note, true),
       ];
     }
     return [];
@@ -210,9 +210,12 @@ export class Dashboard {
     this.refresh.update((value) => value + 1);
   }
 
-  private fetch<T>(endpoint: string) {
+  private fetch<T>(endpoint: string, access: Permission) {
+    const request = computed(() => (this.auth.has(access) ? this.refresh() : null));
     return toSignal(
-      this.updates.pipe(switchMap(() => load(this.api.result<T>('dashboard/' + endpoint)))),
+      toObservable(request).pipe(
+        switchMap((refresh) => refresh === null ? of(undefined) : load(this.api.result<T>(endpoint))),
+      ),
     );
   }
 

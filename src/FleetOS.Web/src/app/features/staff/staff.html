@@ -3,12 +3,12 @@
   description="Invite staff and manage roles and account access."
 >
   <button
+    mat-flat-button
     type="button"
-    class="button"
     [disabled]="state()?.state !== 'ready'"
     (click)="choose('invite')"
   >
-    <svg class="ui-icon" lucideIcon="plus" [size]="17" aria-hidden="true" /> Invite staff
+    <mat-icon aria-hidden="true">person_add</mat-icon>Invite staff
   </button>
 </app-page-header>
 <section class="card">
@@ -25,18 +25,17 @@
     />
   } @else {
     <div class="table-tools">
-      <div class="control-with-icon">
-        <svg class="ui-icon" lucideIcon="search" [size]="17" aria-hidden="true" />
-        <label class="sr-only" for="staff-search">Search staff</label>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>Search staff</mat-label>
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
         <input
+          matInput
           #searchBox
           id="staff-search"
           type="search"
-          class="control"
-          placeholder="Search staff…"
           (input)="search.set(searchBox.value)"
         />
-      </div>
+      </mat-form-field>
     </div>
     <app-table
       label="Staff accounts"
@@ -49,22 +48,30 @@
 </section>
 
 <ng-template #actions let-row>
-  <div class="cluster">
-    <button type="button" class="button button-secondary" (click)="choose('edit', row)">
-      Edit access
+  @if (row.role !== 'SuperAdmin' || canManageSuperAdmins()) {
+    <button mat-icon-button type="button" [matMenuTriggerFor]="actionsMenu"
+      [attr.aria-label]="'Actions for ' + row.email">
+      <mat-icon aria-hidden="true">more_horiz</mat-icon>
     </button>
-    @if (row.isEnabled) {
-      <button type="button" class="button button-quiet" (click)="choose('reset', row)">
-        Issue setup code
-      </button>
-    }
-  </div>
+    <mat-menu #actionsMenu="matMenu">
+      <ng-template matMenuContent>
+        <button mat-menu-item type="button" (click)="choose('edit', row)">
+          <mat-icon aria-hidden="true">edit</mat-icon>Edit access
+        </button>
+        @if (row.isEnabled) {
+          <button mat-menu-item type="button" (click)="choose('reset', row)">
+            <mat-icon aria-hidden="true">key</mat-icon>Issue setup code
+          </button>
+        }
+      </ng-template>
+    </mat-menu>
+  }
 </ng-template>
 
 @if (dialog(); as open) {
   @switch (open.mode) {
     @case ('invite') {
-      <app-modal title="Invite staff" [busy]="busy()" (dismissed)="close()">
+      <app-modal title="Invite staff" [busy]="busy()" [fullScreenOnMobile]="true" (dismissed)="close()">
         <app-record-form
           [fields]="staffFields()"
           [error]="error()"
@@ -76,7 +83,7 @@
       </app-modal>
     }
     @case ('edit') {
-      <app-modal title="Edit staff access" [busy]="busy()" (dismissed)="close()">
+      <app-modal title="Edit staff access" [busy]="busy()" [fullScreenOnMobile]="true" (dismissed)="close()">
         <div class="stack">
           <p class="wrap muted">{{ open.row.email }}</p>
           <app-record-form
@@ -102,14 +109,14 @@
           }
           <div class="form-actions">
             <button
-              class="button button-secondary"
+              mat-stroked-button
               type="button"
               [disabled]="busy()"
               (click)="close()"
             >
               Cancel
             </button>
-            <button class="button" type="button" [disabled]="busy()" (click)="save()">
+            <button mat-flat-button type="button" [disabled]="busy()" (click)="save()">
               {{ busy() ? 'Issuing…' : 'Issue code' }}
             </button>
           </div>
@@ -134,8 +141,8 @@
             </div>
           </dl>
           <div class="form-actions">
-            <button class="button button-secondary" type="button" (click)="close()">Done</button>
-            <button class="button" type="button" (click)="copy(open.code)">
+            <button mat-stroked-button type="button" (click)="close()">Done</button>
+            <button mat-flat-button type="button" (click)="copy(open.code)">
               Copy setup details
             </button>
           </div>

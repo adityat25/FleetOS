@@ -1,0 +1,76 @@
+<app-page-header
+  title="Role access"
+  description="Choose which features staff can use for each role."
+/>
+
+<section class="card card-padding stack" aria-label="Role permissions">
+  @let data = state();
+  @if (!data || data.state === 'loading') {
+    <app-loading label="Loading role access" />
+  } @else if (data.state === 'error') {
+    <app-state
+      kind="error"
+      title="Role access unavailable"
+      [message]="data.error"
+      [retryable]="true"
+      (retry)="reload()"
+    />
+  } @else if (role(); as selectedRole) {
+    <form class="stack" (submit)="$event.preventDefault(); save()">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="role-picker">
+        <mat-label>Role</mat-label>
+        <mat-select
+          id="access-role"
+          [value]="selectedRole.id"
+          [disabled]="busy()"
+          (selectionChange)="choose($event.value)"
+        >
+          @for (option of data.data.roles; track option.id) {
+            <mat-option [value]="option.id">
+              {{ roleLabel(option.name) }}
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      @if (selectedRole.name === 'SuperAdmin') {
+        <p class="muted">Super Admin always has full access.</p>
+      }
+      @if (error(); as message) {
+        <p class="alert alert-error" role="alert">{{ message }}</p>
+      }
+
+      <fieldset class="fieldset-reset" [disabled]="busy() || !selectedRole.version">
+        <legend class="field-label">Permissions</legend>
+        <mat-checkbox class="permission-option" [checked]="grants().includes(data.data.administrativePermission)" disabled>
+          <span>
+            <strong>Manage staff and roles</strong><br />
+            <span class="muted small">Built in for Admin and Super Admin.</span>
+          </span>
+        </mat-checkbox>
+        @for (item of data.data.permissions; track item.key) {
+          <mat-checkbox class="permission-option" [checked]="grants().includes(item.key)"
+            [disabled]="busy() || !selectedRole.version"
+            [aria-describedby]="'help-' + item.key"
+            (change)="toggle(item.key, $event.checked)">
+            <span>
+              <strong>{{ item.label }}</strong><br />
+              <span class="muted small" [id]="'help-' + item.key">{{ item.description }}</span>
+            </span>
+          </mat-checkbox>
+        }
+      </fieldset>
+
+      @if (selectedRole.version) {
+        <div class="form-actions">
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="reload()">
+            Reload permissions
+          </button>
+          <button mat-flat-button type="submit" [disabled]="busy() || !changed()">
+            {{ busy() ? 'Saving…' : 'Save access' }}
+          </button>
+        </div>
+      }
+    </form>
+  }
+</section>

@@ -8,26 +8,32 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatMenuModule } from '@angular/material/menu';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LucideDynamicIcon } from '@lucide/angular';
 import { finalize, map, switchMap } from 'rxjs';
 import { Authorization, permission } from '../../core/access';
-import { Api, ApiError, missingRecord, readError } from '../../core/api';
+import { Api, missingRecord, readError } from '../../core/api';
 import { load } from '../../core/load-state';
-import { ResourceKey, ResourceLink } from '../../core/navigation';
-import { Column, column, DataRow, recordPath, valueLabel } from '../../shared/records';
+import type { ApiError } from '../../core/models/api.model';
+import type { Column, DataRow } from '../../shared/models/records.model';
+import { column, recordPath, valueLabel } from '../../shared/records';
 import { Table } from '../../shared/table';
 import { Badge, Loading, Modal, Notifications, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
-import { RecordAction } from './catalog-types';
-import { RecordForm, RecordPayload } from './record-form';
+import type { RecordAction, RecordResource } from './models/record-catalog.model';
+import type { RecordPayload } from './models/record-form.model';
+import { RecordForm } from './record-form';
 
 @Component({
   selector: 'app-record-detail',
   imports: [
     Badge,
     Loading,
-    LucideDynamicIcon,
+    MatButtonModule,
+    MatIconModule,
+    MatMenuModule,
     Modal,
     PageHeader,
     RecordForm,
@@ -46,10 +52,8 @@ export class RecordDetail {
   private readonly destroy = inject(DestroyRef);
   private readonly notifications = inject(Notifications);
   private readonly actionForm = viewChild(RecordForm);
-  protected readonly resource = this.route.snapshot.data['resource'] as ResourceLink & {
-    group: string;
-  };
-  protected readonly config = catalog[this.resource.key as ResourceKey];
+  protected readonly resource = this.route.snapshot.data['resource'] as RecordResource;
+  protected readonly config = catalog[this.resource.key];
   protected readonly base = '/' + this.resource.group + '/' + this.resource.key;
   private readonly endpoint = this.resource.endpoint ?? this.resource.key;
   protected readonly id = toSignal(this.route.paramMap.pipe(map((params) => params.get('id')!)), {
@@ -66,7 +70,19 @@ export class RecordDetail {
     this.auth.has(this.config.write ?? permission.write),
   );
   protected readonly canReadExpenses = computed(() => this.auth.has(permission.billing));
+  protected readonly actions = computed(() => {
+    const state = this.state();
+    return state?.state === 'ready'
+      ? (this.config.actions ?? []).filter((action) => !action.applies || action.applies(state.data))
+      : [];
+  });
   protected readonly dialog = signal<RecordAction | 'delete' | null>(null);
+  protected readonly actionFields = computed(() => {
+    const action = this.dialog();
+    const state = this.state();
+    if (!action || action === 'delete' || state?.state !== 'ready') return [];
+    return typeof action.fields === 'function' ? action.fields(state.data) : action.fields;
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly missingRecord = missingRecord;

@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { map } from 'rxjs';
+import type { AccessRule, Permission } from './models/access.model';
 import { SessionService } from './session';
 
 export const permission = {
@@ -16,15 +17,11 @@ export const permission = {
   read: 'Operations.Read',
   write: 'Operations.Write',
   billing: 'Billing.Manage',
+  costs: 'Operations.Costs',
+  maintenancePredictions: 'Maintenance.Predictions',
+  copilot: 'Copilot.Use',
+  jobs: 'Jobs.Manage',
 } as const;
-
-export type Permission = (typeof permission)[keyof typeof permission];
-export type Role = 'Admin' | 'Operations' | 'Finance' | 'Viewer';
-
-export interface AccessRule {
-  anyPermission?: readonly Permission[];
-  roles?: readonly Role[];
-}
 
 @Injectable({ providedIn: 'root' })
 export class Authorization {

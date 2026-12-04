@@ -19,12 +19,14 @@ public sealed class StaffController(StaffAccounts accounts, ILogger<StaffControl
 
     [HttpGet("roles")]
     public async Task<IActionResult> Roles(CancellationToken cancellationToken) =>
-        Ok(await accounts.ListRolesAsync(cancellationToken));
+        Ok(await accounts.ListRolesAsync(CanManageSuperAdmins, cancellationToken));
+
+    private bool CanManageSuperAdmins => User.IsInRole(FleetRoles.SuperAdmin);
 
     [HttpPost("invitations")]
     public async Task<IActionResult> Invite(InviteRequest request, CancellationToken cancellationToken)
     {
-        var (result, userId, token) = await accounts.InviteAsync(request.Email.Trim(), request.RoleId, cancellationToken);
+        var (result, userId, token) = await accounts.InviteAsync(request.Email.Trim(), request.RoleId, CanManageSuperAdmins, cancellationToken);
         if (!result.Succeeded)
             return Error(result);
 
@@ -36,7 +38,7 @@ public sealed class StaffController(StaffAccounts accounts, ILogger<StaffControl
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateStaffRequest request, CancellationToken cancellationToken)
     {
-        var result = await accounts.UpdateAsync(id, request.RoleId, request.IsEnabled!.Value, cancellationToken);
+        var result = await accounts.UpdateAsync(id, request.RoleId, request.IsEnabled!.Value, CanManageSuperAdmins, cancellationToken);
         if (!result.Succeeded)
             return Error(result);
 
@@ -46,9 +48,9 @@ public sealed class StaffController(StaffAccounts accounts, ILogger<StaffControl
     }
 
     [HttpPost("{id:guid}/password-setup")]
-    public async Task<IActionResult> IssuePasswordSetup(Guid id)
+    public async Task<IActionResult> IssuePasswordSetup(Guid id, CancellationToken cancellationToken)
     {
-        var (result, token) = await accounts.IssuePasswordSetupAsync(id);
+        var (result, token) = await accounts.IssuePasswordSetupAsync(id, CanManageSuperAdmins, cancellationToken);
         if (!result.Succeeded)
             return Error(result);
 
@@ -60,10 +62,12 @@ public sealed class StaffController(StaffAccounts accounts, ILogger<StaffControl
     private IActionResult Error(IdentityResult result)
     {
         var body = new { errors = result.Errors.Select(error => error.Description) };
+        if (result.Errors.Any(error => error.Code == "ProtectedAccount"))
+            return StatusCode(StatusCodes.Status403Forbidden, body);
         if (result.Errors.Any(error => error.Code == "UnknownUser"))
             return NotFound(body);
         if (result.Errors.Any(error => error.Code is "DuplicateUserName" or "DuplicateEmail" or
-            "LastAdmin" or "DisabledUser" or "ConcurrencyFailure"))
+            "LastAdmin" or "LastSuperAdmin" or "DisabledUser" or "ConcurrencyFailure"))
             return Conflict(body);
 
         return BadRequest(body);

@@ -1,13 +1,11 @@
-import { AccessRule, permission, Permission } from './access';
-
-export interface ResourceLink {
-  key: string;
-  title: string;
-  singular: string;
-  description: string;
-  permission: Permission;
-  endpoint?: string;
-}
+import { permission } from './access';
+import type { AccessRule } from './models/access.model';
+import type {
+  NavigationItem,
+  NavigationSection,
+  ResourceGroup,
+  ResourceLink,
+} from './models/navigation.model';
 
 const operations = permission.read;
 const billing = permission.billing;
@@ -192,14 +190,8 @@ export const resourceGroups = [
       },
     ],
   },
-] as const satisfies readonly {
-  key: string;
-  title: string;
-  icon: string;
-  resources: readonly ResourceLink[];
-}[];
+] as const satisfies readonly ResourceGroup[];
 
-export type ResourceKey = (typeof resourceGroups)[number]['resources'][number]['key'];
 export const resourceLinks = resourceGroups.flatMap((group) =>
   (group.resources as readonly ResourceLink[]).map((resource) => ({
     ...resource,
@@ -209,7 +201,8 @@ export const resourceLinks = resourceGroups.flatMap((group) =>
 export const operationsOrBilling: AccessRule = {
   anyPermission: [permission.read, permission.billing],
 };
-export const adminAccess: AccessRule = { anyPermission: [permission.admin], roles: ['Admin'] };
+export const adminAccess: AccessRule = { anyPermission: [permission.admin] };
+export const copilotAccess: AccessRule = { anyPermission: [permission.copilot] };
 export const navSections = [
   {
     title: 'Workspace',
@@ -218,7 +211,7 @@ export const navSections = [
         title: 'Overview',
         icon: 'layout-dashboard',
         path: '/overview',
-        access: operationsOrBilling,
+        access: {},
       },
       ...resourceGroups.filter((group) => group.key !== 'billing').map(groupItem),
     ],
@@ -239,12 +232,13 @@ export const navSections = [
     title: 'Administration',
     items: [
       { title: 'Staff access', icon: 'shield', path: '/staff', access: adminAccess },
-      { title: 'Fleet Copilot', icon: 'sparkles', path: '/copilot', access: adminAccess },
+      { title: 'Role access', icon: 'settings', path: '/role-access', access: adminAccess },
+      { title: 'Fleet Copilot', icon: 'sparkles', path: '/copilot', access: copilotAccess },
     ],
   },
-];
+] satisfies readonly NavigationSection[];
 
-function groupItem(group: (typeof resourceGroups)[number]) {
+function groupItem(group: ResourceGroup): NavigationItem {
   return {
     title: group.title,
     icon: group.icon,

@@ -1,3 +1,4 @@
+using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Dashboard.DTOs;
 
 namespace FleetOS.Application.Repositories;
@@ -13,4 +14,6 @@ public interface IDashboardRepository
     Task<List<DashboardRevenueChartDto>> ListRevenueChartAsync(CancellationToken cancellationToken);
 
     Task<List<DashboardRecentTripDto>> ListRecentTripsAsync(CancellationToken cancellationToken);
+    Task<PagedResult<DashboardMaintenancePredictionDto>> ListMaintenancePredictionsAsync(
+        PagedRequest request, CancellationToken cancellationToken);
 }

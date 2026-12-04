@@ -2,6 +2,7 @@ using System.Data;
 using FleetOS.Application.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 
 namespace FleetOS.Infrastructure.Authentication;
 
@@ -20,10 +21,13 @@ public sealed record StaffAccount
 public sealed class StaffAccounts(
     FleetIdentityDbContext db,
     UserManager<StaffUser> users,
-    RoleManager<IdentityRole<Guid>> roles)
+    RoleManager<IdentityRole<Guid>> roles,
+    IHostEnvironment environment)
 {
-    public Task<List<StaffRole>> ListRolesAsync(CancellationToken cancellationToken) =>
-        db.Roles.OrderBy(role => role.Name)
+    public static readonly Guid DevelopmentAccountId = new("cbca3bb9-65aa-4b02-8d83-50e2be9e4ada");
+
+    public Task<List<StaffRole>> ListRolesAsync(bool canManageSuperAdmins, CancellationToken cancellationToken) =>
+        db.Roles.Where(role => canManageSuperAdmins || role.Name != FleetRoles.SuperAdmin).OrderBy(role => role.Name)
             .Select(role => new StaffRole(role.Id, role.Name!))
             .ToListAsync(cancellationToken);
 
@@ -48,11 +52,13 @@ public sealed class StaffAccounts(
         };
 
     public async Task<(IdentityResult Result, Guid UserId, string? Token)> InviteAsync(
-        string email, Guid roleId, CancellationToken cancellationToken)
+        string email, Guid roleId, bool canManageSuperAdmins, CancellationToken cancellationToken)
     {
         var role = await roles.FindByIdAsync(roleId.ToString());
         if (role is null)
             return (Failure("UnknownRole", "Choose an existing FleetOS role."), Guid.Empty, null);
+        if (role.Name == FleetRoles.SuperAdmin && !canManageSuperAdmins)
+            return (ProtectedAccount(), Guid.Empty, null);
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var user = NewUser(email, confirmed: false);
@@ -67,16 +73,25 @@ public sealed class StaffAccounts(
         return (result, user.Id, token);
     }
 
-    public async Task<(IdentityResult Result, string? Token)> IssuePasswordSetupAsync(Guid userId)
+    public async Task<(IdentityResult Result, string? Token)> IssuePasswordSetupAsync(
+        Guid userId, bool canManageSuperAdmins, CancellationToken cancellationToken)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var user = await users.FindByIdAsync(userId.ToString());
         if (user is null)
             return (Failure("UnknownUser", "Staff account not found."), null);
+        if (!canManageSuperAdmins && await users.IsInRoleAsync(user, FleetRoles.SuperAdmin))
+            return (ProtectedAccount(), null);
         if (!user.IsEnabled)
             return (Failure("DisabledUser", "Enable the staff account before issuing a setup token."), null);
 
         var result = await users.UpdateSecurityStampAsync(user);
-        return (result, result.Succeeded ? await users.GeneratePasswordResetTokenAsync(user) : null);
+        if (!result.Succeeded)
+            return (result, null);
+
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        await transaction.CommitAsync(cancellationToken);
+        return (result, token);
     }
 
     public async Task<IdentityResult> SetPasswordAsync(Guid userId, string token, string password)
@@ -92,7 +107,7 @@ public sealed class StaffAccounts(
     }
 
     public async Task<IdentityResult> UpdateAsync(
-        Guid userId, Guid roleId, bool enabled, CancellationToken cancellationToken)
+        Guid userId, Guid roleId, bool enabled, bool canManageSuperAdmins, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var user = await users.FindByIdAsync(userId.ToString());
@@ -104,10 +119,22 @@ public sealed class StaffAccounts(
             return Failure("UnknownRole", "Choose an existing FleetOS role.");
 
         var currentRole = (await users.GetRolesAsync(user)).SingleOrDefault();
+        if (!canManageSuperAdmins && (currentRole == FleetRoles.SuperAdmin || role.Name == FleetRoles.SuperAdmin))
+            return ProtectedAccount();
+
+        var development = environment.IsDevelopment();
+        var otherUsableAccounts = Accounts.Where(account => account.Id != user.Id && account.IsEnabled &&
+            account.EmailConfirmed && (development || account.Id != DevelopmentAccountId));
+
+        if (currentRole == FleetRoles.SuperAdmin && user.IsEnabled && (!enabled || role.Name != FleetRoles.SuperAdmin) &&
+            !await otherUsableAccounts.AnyAsync(account => account.Role == FleetRoles.SuperAdmin, cancellationToken))
+        {
+            return Failure("LastSuperAdmin", "FleetOS must have at least one enabled Super Admin.");
+        }
+
         if (currentRole == FleetRoles.Admin && user.IsEnabled && (!enabled || role.Name != FleetRoles.Admin) &&
-            !await Accounts.AnyAsync(account =>
-                account.Id != user.Id && account.Role == FleetRoles.Admin &&
-                account.IsEnabled && account.EmailConfirmed, cancellationToken))
+            !await otherUsableAccounts.AnyAsync(account => account.Role == FleetRoles.Admin || account.Role == FleetRoles.SuperAdmin,
+                cancellationToken))
         {
             return Failure("LastAdmin", "FleetOS must have at least one enabled administrator.");
         }
@@ -136,17 +163,69 @@ public sealed class StaffAccounts(
         return result;
     }
 
-    public async Task<IdentityResult> BootstrapAdminAsync(
-        string email, string password, CancellationToken cancellationToken)
+    public Task<IdentityResult> BootstrapAdminAsync(string email, string password, CancellationToken cancellationToken) =>
+        BootstrapAsync(email, password, FleetRoles.Admin, cancellationToken);
+
+    public Task<IdentityResult> BootstrapSuperAdminAsync(string email, string password, CancellationToken cancellationToken) =>
+        BootstrapAsync(email, password, FleetRoles.SuperAdmin, cancellationToken);
+
+    private async Task<IdentityResult> BootstrapAsync(
+        string email, string password, string role, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        if (await Accounts.AnyAsync(account => account.Role == FleetRoles.Admin, cancellationToken))
-            return Failure("AdminExists", "An administrator account already exists.");
+        if (await Accounts.AnyAsync(account => account.Role == role && account.Id != DevelopmentAccountId, cancellationToken))
+            return Failure("AdminExists", $"An account with the {role} role already exists.");
 
         var user = NewUser(email, confirmed: true);
         var result = await users.CreateAsync(user, password);
         if (result.Succeeded)
-            result = await users.AddToRoleAsync(user, FleetRoles.Admin);
+            result = await users.AddToRoleAsync(user, role);
+        if (result.Succeeded)
+            await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<IdentityResult> SeedDevelopmentAccountAsync(CancellationToken cancellationToken)
+    {
+        const string username = "test";
+        if (!environment.IsDevelopment())
+            return Failure("DevelopmentOnly", "The development account seed requires the Development environment.");
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var owner = await users.FindByNameAsync(username);
+        if (owner is not null && owner.Id != DevelopmentAccountId)
+            return Failure("DevelopmentNameTaken", "The username 'test' already belongs to another account.");
+
+        var existing = owner ?? await users.FindByIdAsync(DevelopmentAccountId.ToString());
+        if (existing is not null)
+        {
+            var role = (await users.GetRolesAsync(existing)).SingleOrDefault();
+            if (!existing.IsEnabled || existing.UserName is not ("admin" or username) ||
+                role is not (FleetRoles.Admin or FleetRoles.SuperAdmin))
+                return Failure("DevelopmentAccountUnavailable", "The seeded development account is disabled or has been customized.");
+            if (existing.UserName == username && role == FleetRoles.SuperAdmin)
+                return IdentityResult.Success;
+
+            // Identity rotates the security stamp when setting the username, invalidating prior sessions.
+            var updated = await users.SetUserNameAsync(existing, username);
+            if (updated.Succeeded && role == FleetRoles.Admin)
+            {
+                updated = await users.RemoveFromRoleAsync(existing, FleetRoles.Admin);
+                if (updated.Succeeded)
+                    updated = await users.AddToRoleAsync(existing, FleetRoles.SuperAdmin);
+            }
+            if (updated.Succeeded)
+                await transaction.CommitAsync(cancellationToken);
+            return updated;
+        }
+
+        var user = NewUser("admin@fleetos.local", confirmed: true);
+        user.Id = DevelopmentAccountId;
+        user.UserName = username;
+        user.PasswordHash = users.PasswordHasher.HashPassword(user, "password");
+        var result = await users.CreateAsync(user);
+        if (result.Succeeded)
+            result = await users.AddToRoleAsync(user, FleetRoles.SuperAdmin);
         if (result.Succeeded)
             await transaction.CommitAsync(cancellationToken);
         return result;
@@ -162,4 +241,6 @@ public sealed class StaffAccounts(
 
     private static IdentityResult Failure(string code, string description) =>
         IdentityResult.Failed(new IdentityError { Code = code, Description = description });
+
+    private static IdentityResult ProtectedAccount() => Failure("ProtectedAccount", "Only a Super Admin can manage Super Admin accounts.");
 }

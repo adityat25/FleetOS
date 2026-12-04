@@ -29,11 +29,11 @@ namespace FleetOS.Infrastructure.Persistence.Drivers
 
             builder.HasIndex(x => x.DriverId)
                 .IsUnique()
-                .HasFilter("[IsCurrent] = 1");
+                .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0");
 
             builder.HasIndex(x => x.VehicleId)
                 .IsUnique()
-                .HasFilter("[IsCurrent] = 1");
+                .HasFilter("[IsCurrent] = 1 AND [IsDeleted] = 0");
         }
     }
 }

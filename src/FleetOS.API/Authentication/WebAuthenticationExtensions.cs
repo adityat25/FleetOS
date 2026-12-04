@@ -7,6 +7,7 @@ using FleetOS.Application.Authentication;
 using FleetOS.Infrastructure.Authentication;
 using FleetOS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -34,6 +35,7 @@ internal static class WebAuthenticationExtensions
             provider.GetRequiredService<IWebHostEnvironment>().IsDevelopment()));
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<StaffSessions>();
+        services.AddScoped<IClaimsTransformation, StaffPermissionClaims>();
         services.AddHttpContextAccessor();
         services.AddScoped<ActorAuditInterceptor>();
         services.ConfigureDbContext<FleetDbContext>((provider, options) =>
@@ -134,16 +136,19 @@ internal static class WebAuthenticationExtensions
         });
         services.AddSingleton<IConfigureOptions<JsonOptions>, OperationalCostJsonOptions>();
 
-        services.AddAuthorizationBuilder()
+        var authorization = services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()
-                .RequireRole(FleetRoles.Admin, FleetRoles.Operations, FleetRoles.Finance, FleetRoles.Viewer)
+                .RequireRole(FleetRoles.All)
                 .Build())
-            .AddPolicy(FleetPermissions.Admin, policy => policy.RequireRole(FleetRoles.Admin))
-            .AddPolicy(FleetPermissions.OperationsRead, policy =>
-                policy.RequireRole(FleetRoles.Admin, FleetRoles.Operations, FleetRoles.Viewer))
-            .AddPolicy(FleetPermissions.OperationsWrite, policy => policy.RequireRole(FleetRoles.Admin, FleetRoles.Operations))
-            .AddPolicy(FleetPermissions.Billing, policy => policy.RequireRole(FleetRoles.Admin, FleetRoles.Finance));
+            .AddPolicy(FleetPermissions.Admin, policy => policy.RequireAuthenticatedUser()
+                .RequireRole(FleetRoles.Admin, FleetRoles.SuperAdmin));
+
+        foreach (var permission in FleetPermissions.Configurable)
+        {
+            authorization.AddPolicy(permission.Key, policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => StaffPermissionClaims.Has(context.User, permission.Key)));
+        }
 
         services.AddRateLimiter(options =>
         {
@@ -214,8 +219,7 @@ internal static class WebAuthenticationExtensions
                     property.ShouldSerialize = (owner, value) =>
                     {
                         var user = accessor.HttpContext?.User;
-                        return user is not null &&
-                            (user.IsInRole(FleetRoles.Admin) || user.IsInRole(FleetRoles.Operations) || user.IsInRole(FleetRoles.Finance)) &&
+                        return StaffPermissionClaims.Has(user, FleetPermissions.OperationalCosts) &&
                             (original is null || original(owner, value));
                     };
                 }

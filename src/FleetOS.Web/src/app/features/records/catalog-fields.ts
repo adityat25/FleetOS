@@ -1,72 +1,7 @@
-import { Permission } from '../../core/access';
-import { ResourceKey } from '../../core/navigation';
-import { Column, DataRow, FieldValue, Option } from '../../shared/records';
+import type { Option } from '../../shared/models/records.model';
 import { readableLabel } from '../../shared/ui';
-
-export interface Reference {
-  resource: ResourceKey;
-  labelKey: string;
-  billingLookup?: string;
-  labelFromRecord?: string;
-  params?: Record<string, string | number | boolean>;
-  initialItems?: (row: DataRow) => readonly ReferenceItem[];
-}
-
-export interface ReferenceItem {
-  id: string;
-  label: string;
-}
-
-type FieldCondition = (
-  values: Readonly<Record<string, FieldValue>>,
-  row: DataRow | null,
-) => boolean;
-
-export interface Field {
-  key: string;
-  label: string;
-  kind:
-    | 'text'
-    | 'email'
-    | 'date'
-    | 'datetime'
-    | 'number'
-    | 'memo'
-    | 'select'
-    | 'boolean'
-    | 'reference'
-    | 'references';
-  required?: boolean;
-  requiredWhen?: FieldCondition;
-  when?: FieldCondition;
-  default?: FieldValue;
-  options?: readonly Option[];
-  reference?: Reference;
-  max?: number;
-  min?: number;
-  step?: number;
-  format?: 'money' | 'percentage';
-  wide?: boolean;
-}
-
-export interface RecordAction {
-  label: string;
-  path: string;
-  fields: readonly Field[];
-  applies?: (record: DataRow) => boolean;
-}
-
-export interface RecordConfig {
-  columns: readonly Column[];
-  create: readonly Field[];
-  edit?: readonly Field[];
-  extras?: readonly Column[];
-  write?: Permission;
-  canEdit?: (record: DataRow) => boolean;
-  canDelete?: (record: DataRow) => boolean;
-  actions?: readonly RecordAction[];
-  collections?: readonly { key: string; title: string; columns: readonly Column[] }[];
-}
+import type { Field } from './models/record-catalog.model';
+import type { Reference } from './models/record-reference.model';
 
 export function field(key: string, kind: Field['kind'], config: Partial<Field> = {}): Field {
   return { key, kind, label: readableLabel(key), required: true, ...config };

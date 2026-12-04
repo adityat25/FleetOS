@@ -8,6 +8,7 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Entities.Customers;
+using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services.Billings;
 
@@ -163,11 +164,7 @@ public sealed class PaymentService
             request.ReferenceNumber,
             request.Remarks);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Ok(
-            MessageHelper.Updated(
-                EntityNames.Payment));
+        return await SaveAsync(MessageHelper.Updated(EntityNames.Payment), cancellationToken);
     }
 
     public async Task<Result>
@@ -197,10 +194,19 @@ public sealed class PaymentService
 
         payment.SoftDelete();
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return await SaveAsync(MessageHelper.Deleted(EntityNames.Payment), cancellationToken);
+    }
 
-        return Result.Ok(
-            MessageHelper.Deleted(
-                EntityNames.Payment));
+    private async Task<Result> SaveAsync(string message, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Ok(message);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result.Failure("The payment changed. Reload and try again.");
+        }
     }
 }

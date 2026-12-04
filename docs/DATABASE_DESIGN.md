@@ -1,12 +1,12 @@
 # FleetOS database design
 
-FleetOS uses SQL Server for fleet records, staff identity, and the Hangfire job store. [Project overview](MODULES.md) · [API data flow](MODULES.md#api-data-flow)
+FleetOS uses two SQL Server databases. `FleetOSDb` stores fleet records and staff identity. `FleetOSJobsDb` stores Hangfire queues, schedules, and execution state. [Project overview](MODULES.md) · [API data flow](MODULES.md#api-data-flow) · [Entity and table review](ENTITY_REVIEW.md)
 
-| SQL area | Owner | Data |
-| --- | --- | --- |
-| Fleet tables in the default schema | `FleetDbContext` | Vehicles, drivers, routes, trips, customers, maintenance, billing, and analytics |
-| `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, claims, and active session state |
-| `HangFire` schema | Hangfire SQL Server storage | Queued jobs, execution history, schedules, and worker state |
+| Database | SQL area | Owner | Data |
+| --- | --- | --- | --- |
+| `FleetOSDb` | Fleet tables in the default schema | `FleetDbContext` | Vehicles, drivers, routes, trips, customers, maintenance, billing, and analytics |
+| `FleetOSDb` | `auth` schema | `FleetIdentityDbContext` | Staff accounts, roles, configurable grants, claims, and active session state |
+| `FleetOSJobsDb` | `HangFire` schema | Hangfire SQL Server storage | Queued jobs, execution history, schedules, and worker state |
 
 The diagrams use physical table and column names and show selected fields. `PK` marks the primary key, `FK` marks a foreign key, and `UK` marks a unique key. `guid` represents SQL Server's `uniqueidentifier` type. A circle marks zero, a bar marks one, and a crow's foot marks many. A solid line means the foreign key contributes to the child table's primary key. [Mermaid ER notation](https://mermaid.js.org/syntax/entityRelationshipDiagram.html)
 
@@ -23,7 +23,7 @@ The diagrams use physical table and column names and show selected fields. `PK` 
 | Vehicle loan | `VehicleLoans` | `VehicleId` references `Vehicles.Id`. |
 | Trip attachment | `TripVehicleAttachments` | `VehicleId` references `Vehicles.Id`. `VehicleNumber` stores the identifier at selection time. |
 
-Back up the database before rollout. Apply the `FleetDbContext` migrations through `RenameVehicleSchema` before starting the updated API and background worker. Rolling back `RenameVehicleSchema` restores the previous identifiers. Rolling back `GeneralizeFleetVehicles` also requires that all records fit the previous schema.
+Back up the database before rollout. Apply the `FleetDbContext` migrations through `FixAllocationAndAssignmentIntegrity` before starting the updated API and background worker. Rolling back `RenameVehicleSchema` restores the previous identifiers. Rolling back `GeneralizeFleetVehicles` also requires that all records fit the previous schema.
 
 ## Trips and their lifecycle
 
@@ -135,7 +135,7 @@ erDiagram
     }
 ```
 
-`Vehicles.CurrentOdometer` holds the vehicle-level value. The odometer API saves dated readings in `VehicleOdometerHistories`. Trip start and completion save optional references to those readings in `Trips`, and a fuel purchase can save a reference in `FuelEntries.VehicleOdometerHistoryId`. Each fuel entry also holds its trip, primary vehicle, and driver IDs. Trip completion can save a fuel total in `Trips.ActualFuelLiters` for vehicles that use recorded fuel.
+`Vehicles.CurrentOdometer` holds the vehicle-level value. The odometer API saves dated readings in `VehicleOdometerHistories`. Trip start and completion can link to a reading for the trip's primary vehicle. A fuel purchase can save a reference in `FuelEntries.VehicleOdometerHistoryId`. Each fuel entry also holds its trip, primary vehicle, and driver IDs. Trip completion can save a fuel total in `Trips.ActualFuelLiters` for vehicles that use recorded fuel.
 
 ## Driver assignments and documents
 
@@ -173,7 +173,7 @@ erDiagram
     }
 ```
 
-`DriverAssignments` records the history of driver–vehicle pairings. Filtered unique indexes enforce at most one row with `IsCurrent = 1` per driver and per vehicle. Trips store their driver and vehicle directly.
+`DriverAssignments` records the history of driver–vehicle pairings. Filtered unique indexes enforce at most one current, non-deleted row per driver and per vehicle. Soft deletion frees both for a new assignment. Trips store their driver and vehicle directly.
 
 ## Maintenance and breakdowns
 
@@ -252,7 +252,9 @@ erDiagram
 
 The invoice API creates a draft for a completed trip and takes the customer ID from the trip. The unique `Invoices.TripId` key allows at most one invoice row per trip. A payment belongs to the customer and can be split across that customer's invoices. For example, one payment of 1,000 can be allocated as 600 to one invoice and 400 to another.
 
-Each allocation joins one payment and one invoice. The database permits one row per `(PaymentId, InvoiceId)` pair, including soft-deleted rows. The allocation service checks that both records belong to the same customer and that the amount fits the available payment balance and the invoice's outstanding amount. The service recalculates invoice payment status when an allocation is created or soft-deleted.
+Each allocation joins one payment and one invoice. The database permits one active row per `(PaymentId, InvoiceId)` pair. Soft-deleted allocations retain their history and allow a replacement for the same pair. The allocation service checks customer ownership and available balances. Creating or deleting an allocation updates the payment audit fields and recalculates invoice status from all active allocations.
+
+`FixAllocationAndAssignmentIntegrity` updates the filtered unique indexes and reconciles existing invoice statuses against their allocation history. Rollback requires data that fits the previous uniqueness rules. [Integrity migration](../src/FleetOS.Infrastructure/Migrations/20261202025829_FixAllocationAndAssignmentIntegrity.cs)
 
 ## Vehicle loans and installments
 
@@ -334,12 +336,12 @@ The worker reads operational data through the repositories and saves results to 
 | --- | --- | --- | --- |
 | Fuel analytics, daily | `Vehicles`, `Trips` | `FuelAnalytics` | Inserts one row per eligible vehicle and UTC year/month using completed trips with positive actual fuel. Existing monthly rows are skipped. |
 | Driver scoring, daily | `Drivers`, `Trips`, `VehicleBreakdowns` | `DriverScores` | Inserts or updates the driver's score using completed trips, freight revenue, fuel efficiency, and breakdown count. |
-| Maintenance predictions, daily | `Vehicles`, `VehicleOdometerHistories`, `ServiceHistories`, `VehicleBreakdowns` | `MaintenancePredictions` | Inserts or updates predicted service timing and risk for eligible vehicles. |
+| Maintenance predictions, daily | `Vehicles`, `VehicleOdometerHistories`, `ServiceHistories`, `VehicleBreakdowns` | `MaintenancePredictions` | Inserts or updates predicted service timing, risk, and reasons for eligible vehicles. The overview reads the latest prediction per vehicle for viewers with `Maintenance.Predictions`. |
 | Expense forecasts, weekly | `Vehicles`, `FuelEntries`, `ServiceHistories`, `VehicleLoans`, `EMIs` | `ExpenseForecasts` | Inserts or updates the next month's forecast for each eligible vehicle using fuel, service, and installment history. |
 
 ## Staff accounts, roles, and sessions
 
-The tables below belong to the `auth` schema. `AspNetUsers` holds staff identities with password hashes, account status, and lockout data. `AspNetRoles` is seeded with Admin, Operations, Finance, and Viewer.
+The tables below belong to the `auth` schema. `AspNetUsers` holds staff identities with password hashes, account status, and lockout data. `AspNetRoles` is seeded with Super Admin, Admin, Operations, Finance, and Viewer.
 
 ```mermaid
 erDiagram
@@ -351,6 +353,7 @@ erDiagram
     AspNetUsers ||..o{ AspNetUserLogins : UserId
     AspNetUsers ||--o{ AspNetUserTokens : UserId
     AspNetUsers ||..o{ StaffSessions : StaffUserId
+    AspNetRoles ||--o| StaffRoleAccess : RoleId
 
     AspNetUsers {
         guid Id PK
@@ -393,11 +396,18 @@ erDiagram
         datetimeoffset IdleExpiresAt
         datetimeoffset AbsoluteExpiresAt
     }
+    StaffRoleAccess {
+        guid RoleId PK, FK
+        int Grants
+        rowversion Version
+    }
 ```
 
 The unique index on `AspNetUserRoles.UserId` limits an account to one role. The staff workflow assigns that role during invitation. Multiple staff accounts can share the same role. Staff accounts and operational drivers are independent records. Fleet audit fields such as `CreatedBy` and `UpdatedBy` store the signed-in staff GUID as text or a system actor for jobs.
 
 `AddStaffSessions` creates `auth.StaffSessions` with an index on `StaffUserId`. The server stores the refresh token's hash, the account's security stamp at sign-in, and idle and absolute expiry deadlines. Refresh updates the hash on the session row. Logout and refresh replay remove the row. Staff role, enabled-state, and password changes update the account security stamp so sessions tied to the previous stamp fail validation. A hard delete of a staff account cascades to that account's sessions. [Staff sessions migration](../src/FleetOS.Infrastructure/Authentication/Migrations/20261201041116_AddStaffSessions.cs) · [Authentication endpoints](MODULES.md#staff-and-sessions)
+
+`AddSuperAdminAndRoleAccess` creates one `auth.StaffRoleAccess` row per standard role. `Grants` stores the enabled permission flags and `Version` is used to reject conflicting edits. Super Admin's full access is built into the authorization policy. The migration preserves existing staff role assignments. [Role access migration](../src/FleetOS.Infrastructure/Authentication/Migrations/20261202043706_AddSuperAdminAndRoleAccess.cs)
 
 ## Hangfire job storage
 
@@ -408,7 +418,7 @@ erDiagram
     Job ||..o{ JobParameter : JobId
 ```
 
-These are Hangfire's declared job foreign keys. Other package-owned tables include `JobQueue` for queued work and `Server` for worker registration. The worker stores its business output in the four fleet analytics tables above.
+These are Hangfire's declared job foreign keys. Other package-owned tables include `JobQueue` for queued work and `Server` for worker registration. Both the API dashboard and worker use `ConnectionStrings:HangfireConnection` for these tables. The worker uses `ConnectionStrings:DefaultConnection` for its operational inputs and the four fleet analytics output tables above. [Background jobs setup](MODULES.md#background-jobs-setup)
 
 ## Changes and deletion
 

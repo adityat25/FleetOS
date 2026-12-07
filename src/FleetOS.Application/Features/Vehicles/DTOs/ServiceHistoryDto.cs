@@ -10,6 +10,7 @@ public class ServiceHistoryDto
         get;
         set;
     }
+    public bool IsActive { get; set; }
 
     public Guid VehicleId
     {

@@ -1,7 +1,9 @@
-﻿namespace FleetOS.AI.DTOs;
+using FleetOS.Application.Features.Dashboard.DTOs;
 
-public class ChatResponseDto
+namespace FleetOS.AI.DTOs;
+
+public sealed class ChatResponseDto
 {
-    public string Answer { get; set; }
-        = string.Empty;
+    public required string Answer { get; init; }
+    public IReadOnlyList<DashboardMaintenancePredictionDto> MaintenancePredictions { get; init; } = [];
 }

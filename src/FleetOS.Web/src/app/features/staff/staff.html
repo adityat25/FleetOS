@@ -43,13 +43,16 @@
       [rows]="rows()"
       [search]="search()"
       [actions]="actions"
+      [bulkActions]="bulkActions"
+      [selectable]="canChangeAccount"
+      [selectionDisabled]="busy() || operations.busy()"
     />
   }
 </section>
 
 <ng-template #actions let-row>
   @if (row.role !== 'SuperAdmin' || canManageSuperAdmins()) {
-    <button mat-icon-button type="button" [matMenuTriggerFor]="actionsMenu"
+    <button mat-icon-button type="button" [matMenuTriggerFor]="actionsMenu" [disabled]="busy() || operations.busy()"
       [attr.aria-label]="'Actions for ' + row.email">
       <mat-icon aria-hidden="true">more_horiz</mat-icon>
     </button>
@@ -63,10 +66,29 @@
             <mat-icon aria-hidden="true">key</mat-icon>Issue setup code
           </button>
         }
+        @if (canChangeAccount(row)) {
+          <button mat-menu-item type="button" (click)="run(operations, row.isEnabled ? 'deactivate' : 'activate', [row])">
+            <mat-icon aria-hidden="true">{{ row.isEnabled ? 'block' : 'check_circle' }}</mat-icon>
+            {{ row.isEnabled ? 'Deactivate' : 'Activate' }}
+          </button>
+          <button mat-menu-item type="button" (click)="run(operations, 'delete', [row])">
+            <mat-icon aria-hidden="true">delete</mat-icon>Delete
+          </button>
+        }
       </ng-template>
     </mat-menu>
   }
 </ng-template>
+
+<ng-template #bulkActions let-rows>
+  @let manageable = hasManageableAccounts(rows);
+  <app-table-bulk-actions
+    [activation]="manageable" [delete]="manageable" [disabled]="busy() || operations.busy()"
+    (chosen)="run(operations, $event, rows)"
+  />
+</ng-template>
+
+<app-table-operations #operations name="staff account" (finished)="reload()" />
 
 @if (dialog(); as open) {
   @switch (open.mode) {

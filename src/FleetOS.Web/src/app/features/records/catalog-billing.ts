@@ -59,6 +59,10 @@ const loanFields = [
   date('loanStartDate', 'Loan starts'),
   date('loanEndDate', 'Loan ends'),
 ];
+const installmentSchedule = [
+  date('dueDate'),
+  money('emiAmount', 'Scheduled amount (₹)', { min: 0.01 }),
+];
 
 export function billingRecords(paymentMode: readonly Option[]) {
   const paymentFields = [
@@ -147,9 +151,10 @@ export function billingRecords(paymentMode: readonly Option[]) {
       create: [
         loan,
         number('installmentNumber', undefined, { min: 1, step: 1 }),
-        date('dueDate'),
-        money('emiAmount', 'Scheduled amount (₹)', { min: 0.01 }),
+        ...installmentSchedule,
       ],
+      edit: installmentSchedule,
+      canEdit: (row) => row['status'] === 1 || row['status'] === 4,
       write,
       actions: [
         {

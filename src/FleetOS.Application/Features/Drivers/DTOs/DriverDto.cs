@@ -6,6 +6,7 @@ namespace FleetOS.Application.Features.Drivers.DTOs;
 public class DriverDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public string DriverCode { get; set; } = string.Empty;
 

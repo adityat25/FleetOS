@@ -8,6 +8,7 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Vehicles;
+using FleetOS.Domain.Enums;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -40,12 +41,8 @@ public class DriverAssignmentService
         CreateDriverAssignmentRequest request,
         CancellationToken cancellationToken)
     {
-        var driverExists =
-            await _drivers.ExistsAsync(
-                    x => x.Id == request.DriverId,
-                    cancellationToken);
-
-        if (!driverExists)
+        var driver = await _drivers.GetReadOnlyByIdAsync(request.DriverId, cancellationToken);
+        if (driver is null)
         {
             return Result<Guid>.Failure(
                 MessageHelper.NotFound(
@@ -60,6 +57,11 @@ public class DriverAssignmentService
                 MessageHelper.NotFound(
                     EntityNames.Vehicle));
         }
+
+        if (!driver.IsActive || driver.DriverStatus is DriverStatusEnum.Inactive or DriverStatusEnum.Terminated)
+            return Result<Guid>.Failure("Choose an active driver.");
+        if (!vehicle.IsActive || vehicle.VehicleStatus is VehicleStatusEnum.Inactive or VehicleStatusEnum.Sold)
+            return Result<Guid>.Failure("Choose an active vehicle.");
 
         if (vehicle.IsTowable)
             return Result<Guid>.Failure("A driver can only be assigned to a powered vehicle.");

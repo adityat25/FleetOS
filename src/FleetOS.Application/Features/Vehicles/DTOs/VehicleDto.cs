@@ -5,6 +5,7 @@ namespace FleetOS.Application.Features.Vehicles.DTOs;
 public class VehicleDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
     public VehicleTypeEnum VehicleType { get; set; }
     public string VehicleNumber { get; set; } = string.Empty;
     public string? RegistrationNumber { get; set; }

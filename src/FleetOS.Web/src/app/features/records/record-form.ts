@@ -18,6 +18,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
+import { distinctUntilChanged } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
@@ -37,14 +38,16 @@ import type { ApiError } from '../../core/models/api.model';
 import { LayoutViewport } from '../../layouts/responsive-layout';
 import type { DataRow, FieldValue } from '../../shared/models/records.model';
 import { apiDate, valueLabel } from '../../shared/records';
+import { DateTimePicker } from './date-time-picker';
 import type { Field } from './models/record-catalog.model';
 import type { ControlValue, RecordPayload } from './models/record-form.model';
 import type { ReferenceItem } from './models/record-reference.model';
 import { ReferencePicker } from './reference-picker';
 
-function fieldValue(value: ControlValue): FieldValue {
+function fieldValue(value: ControlValue, kind?: Field['kind']): FieldValue {
   if (!(value instanceof Date)) return value;
   if (Number.isNaN(value.getTime())) return null;
+  if (kind === 'datetime') return value.toISOString();
   const year = String(value.getFullYear()).padStart(4, '0');
   const month = String(value.getMonth() + 1).padStart(2, '0');
   const day = String(value.getDate()).padStart(2, '0');
@@ -76,6 +79,7 @@ const whole: ValidatorFn = (control) =>
 @Component({
   selector: 'app-record-form',
   imports: [
+    DateTimePicker,
     MatButtonModule,
     MatCheckboxModule,
     MatDatepickerModule,
@@ -115,6 +119,7 @@ export class RecordForm implements OnInit {
   readonly saved = output<RecordPayload>();
   readonly cancelled = output<void>();
   readonly form = new FormRecord<FormControl<ControlValue>>({});
+  private readonly fieldValues = signal<RecordPayload>({});
   protected readonly selections = signal<Readonly<Record<string, readonly ReferenceItem[]>>>({});
   protected readonly errorMatchers: Record<string, ErrorStateMatcher> = {};
 
@@ -144,6 +149,14 @@ export class RecordForm implements OnInit {
         ),
       );
     }
+    for (const field of this.fields()) {
+      const filterBy = field.reference?.filterBy;
+      const source = filterBy ? this.form.controls[filterBy] : undefined;
+      if (!source) continue;
+      source.valueChanges
+        .pipe(distinctUntilChanged(), takeUntilDestroyed(this.destroy))
+        .subscribe(() => this.form.controls[field.key].setValue(null));
+    }
     this.syncFields();
     this.form.valueChanges
       .pipe(takeUntilDestroyed(this.destroy))
@@ -156,12 +169,13 @@ export class RecordForm implements OnInit {
 
   private conditionValues(): RecordPayload {
     return Object.fromEntries(
-      Object.entries(this.form.getRawValue()).map(([key, value]) => [key, fieldValue(value)]),
+      this.fields().map(({ key, kind }) => [key, fieldValue(this.form.controls[key].value, kind)]),
     );
   }
 
   private syncFields(): void {
     const values = this.conditionValues();
+    this.fieldValues.set(values);
     for (const field of this.fields()) {
       const control = this.form.controls[field.key];
       const visible = field.when?.(values, this.record()) ?? true;
@@ -179,26 +193,27 @@ export class RecordForm implements OnInit {
 
   private initialValue(field: Field, value: unknown): ControlValue {
     value ??= field.default ?? null;
-    if (field.kind === 'date' && typeof value === 'string') {
-      const date = apiDate(value.slice(0, 10));
+    if (field.kind === 'date' || field.kind === 'datetime') {
+      if (typeof value !== 'string') return null;
+      const date = apiDate(field.kind === 'date' ? value.slice(0, 10) : value);
       return Number.isNaN(date.getTime()) ? null : date;
     }
-    if (typeof value !== 'string')
-      return typeof value === 'number' || typeof value === 'boolean' ? value : null;
-    if (field.kind === 'datetime') {
-      const date = apiDate(value);
-      if (Number.isNaN(date.getTime())) return null;
-      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
-    }
-    return value;
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+      ? value
+      : null;
   }
 
   protected submit(): void {
     if (this.busy()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) {
-      const key = this.fields().find((field) => this.form.controls[field.key].invalid)?.key;
-      const field = this.host.nativeElement.ownerDocument.getElementById(this.formId() + '-' + key);
+      const invalid = this.fields().find((field) => this.form.controls[field.key].invalid);
+      if (!invalid) return;
+      const control = this.form.controls[invalid.key];
+      const suffix = control.hasError('matTimepickerParse') || control.getError('incompleteDateTime') === 'time'
+        ? '-time'
+        : '';
+      const field = this.host.nativeElement.ownerDocument.getElementById(this.formId() + '-' + invalid.key + suffix);
       (field?.querySelector('input') ?? field)?.focus();
       return;
     }
@@ -206,18 +221,8 @@ export class RecordForm implements OnInit {
     for (const field of this.fields()) {
       const control = this.form.controls[field.key];
       if (control.disabled) continue;
-      const value = fieldValue(control.value);
-      if (typeof value !== 'string') {
-        payload[field.key] = value;
-      } else if (field.kind === 'datetime' && value) {
-        const original = this.record()?.[field.key];
-        payload[field.key] =
-          !control.dirty && typeof original === 'string'
-            ? apiDate(original).toISOString()
-            : new Date(value).toISOString();
-      } else {
-        payload[field.key] = value.trim() || null;
-      }
+      const value = fieldValue(control.value, field.kind);
+      payload[field.key] = typeof value === 'string' ? value.trim() || null : value;
     }
     this.saved.emit(payload);
   }
@@ -256,7 +261,7 @@ export class RecordForm implements OnInit {
 
   protected selectedLabel(field: Field): string {
     const reference = field.reference;
-    if (!reference) return '';
+    if (!reference || this.record()?.[field.key] !== this.referenceValue(field.key)) return '';
     const label = this.record()?.[reference.labelFromRecord ?? reference.labelKey];
     return label == null ? '' : valueLabel(label);
   }
@@ -267,6 +272,9 @@ export class RecordForm implements OnInit {
     if (server) return server;
     if (!control.touched) return '';
     if (control.hasError('matDatepickerParse')) return 'Enter a valid date.';
+    if (control.hasError('matTimepickerParse')) return 'Enter a valid time.';
+    const missing = control.getError('incompleteDateTime');
+    if (missing) return `Enter a ${missing}.`;
     if (control.hasError('required')) return field.label + ' is required.';
     if (control.hasError('email')) return 'Enter a valid email address.';
     if (control.hasError('min')) return 'Enter a value of ' + field.min + ' or more.';
@@ -277,6 +285,11 @@ export class RecordForm implements OnInit {
 
   protected referenceValue(key: string): string | null {
     const value = this.form.controls[key].value;
+    return typeof value === 'string' ? value : null;
+  }
+
+  protected referenceFilterValue(key: string): string | null {
+    const value = this.form.controls[key] ? this.fieldValues()[key] : this.record()?.[key];
     return typeof value === 'string' ? value : null;
   }
 }

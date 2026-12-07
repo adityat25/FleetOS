@@ -1,4 +1,4 @@
-﻿using FleetOS.Application.Common.Pagination;
+using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Dashboard.DTOs;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Trips;
@@ -82,27 +82,61 @@ internal sealed class DashboardRepository(FleetDbContext context) : IDashboardRe
             .ToListAsync(cancellationToken);
 
     public Task<PagedResult<DashboardMaintenancePredictionDto>> ListMaintenancePredictionsAsync(
-        PagedRequest request, CancellationToken cancellationToken) =>
-        context.Vehicles.AsNoTracking()
+        PagedRequest request, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var oldestCalculation = now.AddDays(-2);
+
+        // Include deleted inputs for change detection. Filter deleted vehicles and predictions explicitly.
+        var query = context.Vehicles.IgnoreQueryFilters().AsNoTracking()
+            .Where(vehicle => !vehicle.IsDeleted)
             .SelectMany(vehicle => vehicle.MaintenancePredictions
+                    .Where(prediction => !prediction.IsDeleted)
                     .OrderByDescending(prediction => prediction.GeneratedAt)
                     .ThenByDescending(prediction => prediction.Id)
                     .Take(1),
-                (vehicle, prediction) => new DashboardMaintenancePredictionDto
+                (vehicle, prediction) => new
                 {
-                    VehicleId = vehicle.Id,
-                    VehicleNumber = vehicle.VehicleNumber,
-                    PredictedServiceDate = prediction.PredictedServiceDate,
-                    RiskScore = prediction.RiskScore,
-                    // Older runs could flag the interval as exceeded while mileage remained.
-                    PredictionReason = prediction.EstimatedRemainingKm > 0
-                        ? prediction.PredictionReason.Replace("Service interval exceeded.", "Service due within 1,000 km.")
-                        : prediction.PredictionReason,
-                    EstimatedRemainingKm = prediction.EstimatedRemainingKm,
-                    GeneratedAt = prediction.GeneratedAt
-                })
+                    Vehicle = vehicle,
+                    Prediction = prediction,
+                    OdometerReadingDate = vehicle.OdometerHistories
+                        .Where(reading => !reading.IsDeleted && reading.ReadingDate <= now)
+                        .Max(reading => (DateTime?)reading.ReadingDate),
+                    IsStale = prediction.InputsCapturedAt == null ||
+                        prediction.InputsCapturedAt < oldestCalculation ||
+                        vehicle.OdometerHistories.Any(reading =>
+                            reading.CreatedAt > prediction.InputsCapturedAt ||
+                            reading.UpdatedAt > prediction.InputsCapturedAt ||
+                            (!reading.IsDeleted && reading.ReadingDate > prediction.InputsCapturedAt && reading.ReadingDate <= now)) ||
+                        vehicle.ServiceHistories.Any(service =>
+                            service.CreatedAt > prediction.InputsCapturedAt ||
+                            service.UpdatedAt > prediction.InputsCapturedAt ||
+                            (!service.IsDeleted && service.ServiceDate > prediction.InputsCapturedAt && service.ServiceDate <= now)) ||
+                        vehicle.VehicleBreakdowns.Any(breakdown =>
+                            breakdown.CreatedAt > prediction.InputsCapturedAt ||
+                            breakdown.UpdatedAt > prediction.InputsCapturedAt ||
+                            (!breakdown.IsDeleted && breakdown.BreakdownDate > prediction.InputsCapturedAt && breakdown.BreakdownDate <= now))
+                });
+
+        return query.Select(row => new DashboardMaintenancePredictionDto
+            {
+                VehicleId = row.Vehicle.Id,
+                VehicleNumber = row.Vehicle.VehicleNumber,
+                PredictedServiceDate = row.IsStale ? null : row.Prediction.PredictedServiceDate,
+                RiskScore = row.IsStale ? null : row.Prediction.RiskScore,
+                PredictionReason = row.IsStale
+                    ? "Prediction needs recalculation."
+                    : row.Prediction.EstimatedRemainingKm > 0
+                        ? row.Prediction.PredictionReason.Replace("Service interval exceeded.", "Service due within 1,000 km.")
+                        : row.Prediction.PredictionReason,
+                EstimatedRemainingKm = row.IsStale ? null : row.Prediction.EstimatedRemainingKm,
+                OdometerReadingDate = row.OdometerReadingDate,
+                GeneratedAt = row.Prediction.GeneratedAt,
+                IsStale = row.IsStale
+            })
             .OrderByDescending(prediction => prediction.RiskScore)
             .ThenBy(prediction => prediction.PredictedServiceDate)
             .ThenBy(prediction => prediction.VehicleNumber)
             .ToPageAsync(request, cancellationToken);
+    }
 }

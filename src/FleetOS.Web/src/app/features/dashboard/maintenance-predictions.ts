@@ -45,7 +45,7 @@ import type { MaintenancePrediction } from './models/maintenance-prediction.mode
           [columns]="columns"
           detailsBase="/fleet/vehicles"
           [sortable]="false"
-          emptyMessage="Predictions appear after the maintenance job processes vehicles with odometer readings."
+          emptyMessage="Estimates appear after the maintenance job processes saved vehicle records."
         />
         @if (visiblePage.totalRecords || visiblePage.pageNumber > 1) {
           <app-pagination
@@ -80,16 +80,24 @@ export class MaintenancePredictions {
     this.page()?.items.map((prediction) => ({
       ...prediction,
       id: prediction.vehicleId,
+      predictedServiceDate: prediction.predictedServiceDate?.slice(0, 10) ?? null,
+      status: prediction.isStale
+        ? 'Needs recalculation'
+        : prediction.riskScore === null
+          ? 'Insufficient data'
+          : 'Estimate available',
       predictionReason: prediction.predictionReason.trim() || 'No concerns flagged.',
     })) ?? [],
   );
 
   protected readonly columns = [
     column('vehicleNumber', 'Vehicle'),
+    column('status', 'Status'),
     column('predictionReason', 'Predicted concern'),
     column('riskScore', 'Risk score / 100', 'number'),
     column('predictedServiceDate', 'Estimated service date', 'date'),
     column('estimatedRemainingKm', 'Estimated km left', 'number'),
+    column('odometerReadingDate', 'Latest odometer reading', 'datetime'),
     column('generatedAt', 'Calculated', 'datetime'),
   ];
 

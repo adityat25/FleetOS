@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Constants;
 using FleetOS.Application.Features.Vehicles.DTOs;
@@ -51,24 +51,8 @@ public class ServiceHistoryService
                     EntityNames.Vehicle));
         }
 
-        if (request.VehicleOdometerHistoryId
-            .HasValue)
-        {
-            var odometerExists =
-                await _vehicleOdometerHistories.ExistsAsync(
-                        x =>
-                            x.Id ==
-                            request
-                                .VehicleOdometerHistoryId,
-                        cancellationToken);
-
-            if (!odometerExists)
-            {
-                return Result<Guid>
-                    .Failure(
-                        "Vehicle odometer history not found.");
-            }
-        }
+        if (!await HasValidOdometerAsync(request.VehicleOdometerHistoryId, request.VehicleId, cancellationToken))
+            return Result<Guid>.Failure("Select an odometer record for this vehicle.");
 
         var service =
             new ServiceHistory(
@@ -174,6 +158,9 @@ public class ServiceHistoryService
                     EntityNames.ServiceHistory));
         }
 
+        if (!await HasValidOdometerAsync(request.VehicleOdometerHistoryId, service.VehicleId, cancellationToken))
+            return Result.Failure("Select an odometer record for this vehicle.");
+
         service.Update(
             request.VehicleOdometerHistoryId,
             request.ServiceDate,
@@ -216,4 +203,9 @@ public class ServiceHistoryService
             MessageHelper.Deleted(
                 EntityNames.ServiceHistory));
     }
+    private Task<bool> HasValidOdometerAsync(Guid? odometerId, Guid vehicleId, CancellationToken cancellationToken) =>
+        odometerId is { } id
+            ? _vehicleOdometerHistories.ExistsAsync(
+                reading => reading.Id == id && reading.VehicleId == vehicleId, cancellationToken)
+            : Task.FromResult(true);
 }

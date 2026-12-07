@@ -5,6 +5,7 @@ namespace FleetOS.Application.Features.Vehicles.DTOs;
 public class EMIInstallmentDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public Guid VehicleLoanId { get; set; }
 

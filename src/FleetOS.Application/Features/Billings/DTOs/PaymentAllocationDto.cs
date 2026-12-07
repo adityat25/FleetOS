@@ -7,6 +7,7 @@ public class PaymentAllocationDto
         get;
         set;
     }
+    public bool IsActive { get; set; }
 
     public Guid PaymentId
     {

@@ -1,3 +1,4 @@
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -7,6 +8,7 @@ import {
   Injectable,
   input,
   output,
+  signal,
   TemplateRef,
   ViewContainerRef,
   viewChild,
@@ -16,8 +18,14 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { filter } from 'rxjs';
+import {
+  MatSnackBar,
+  MatSnackBarAction,
+  MatSnackBarActions,
+  MatSnackBarLabel,
+  MatSnackBarRef,
+} from '@angular/material/snack-bar';
+import { defer, filter, finalize, map, type Observable } from 'rxjs';
 
 @Component({
   selector: 'app-brand',
@@ -226,6 +234,47 @@ export class Modal {
   }
 }
 
+@Component({
+  selector: 'app-discard-changes-snack-bar',
+  imports: [CdkTrapFocus, MatButtonModule, MatSnackBarAction, MatSnackBarActions, MatSnackBarLabel],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(keydown.escape)': 'cancel($event)' },
+  template: `
+    <div matSnackBarLabel>Discard your unsaved changes?</div>
+    <div matSnackBarActions cdkTrapFocus [cdkTrapFocusAutoCapture]="opened()">
+      <button mat-button matSnackBarAction type="button" cdkFocusInitial (click)="cancel()">
+        Keep editing
+      </button>
+      <button mat-button matSnackBarAction type="button" (click)="ref.dismissWithAction()">
+        Discard
+      </button>
+    </div>
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    [matSnackBarLabel] { flex: 1 1 12rem; }
+    [matSnackBarActions] { margin-inline-start: auto; }
+  `,
+})
+class DiscardChangesSnackBar {
+  protected readonly ref = inject<MatSnackBarRef<DiscardChangesSnackBar>>(MatSnackBarRef);
+  protected readonly opened = signal(false);
+
+  constructor() {
+    this.ref.afterOpened().pipe(takeUntilDestroyed()).subscribe(() => this.opened.set(true));
+  }
+
+  protected cancel(event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.ref.dismiss();
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class Notifications {
   private readonly snackbar = inject(MatSnackBar);
@@ -235,6 +284,20 @@ export class Notifications {
       duration: error ? 12000 : 6000,
       horizontalPosition: 'end',
       panelClass: error ? ['fleet-snackbar', 'fleet-snackbar-error'] : 'fleet-snackbar',
+    });
+  }
+
+  confirmDiscard(): Observable<boolean> {
+    return defer(() => {
+      const ref = this.snackbar.openFromComponent(DiscardChangesSnackBar, {
+        duration: 0,
+        horizontalPosition: 'end',
+        panelClass: 'fleet-snackbar',
+      });
+      return ref.afterDismissed().pipe(
+        map(({ dismissedByAction }) => dismissedByAction),
+        finalize(() => ref.dismiss()),
+      );
     });
   }
 }

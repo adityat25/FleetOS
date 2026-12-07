@@ -114,7 +114,7 @@ public sealed class TripService(
             return selection;
 
         var driver = await drivers.GetByIdAsync(trip.DriverId, ct);
-        if (driver is null || driver.DriverStatus != DriverStatusEnum.Available)
+        if (driver is null || !driver.IsActive || driver.DriverStatus != DriverStatusEnum.Available)
             return Result.Failure("The assigned driver is unavailable.");
 
         trip.StartTrip(request.StartOdometerHistoryId, request.ActualStartDate);
@@ -188,7 +188,7 @@ public sealed class TripService(
         if (!await customers.ExistsAsync(customer => customer.Id == request.CustomerId, ct))
             return Result.Failure("Customer not found.");
         var driver = await drivers.GetByIdAsync(request.DriverId, ct);
-        if (driver is null || (requireDriverAvailable && driver.DriverStatus != DriverStatusEnum.Available))
+        if (driver is null || !driver.IsActive || (requireDriverAvailable && driver.DriverStatus != DriverStatusEnum.Available))
             return Result.Failure("The selected driver is unavailable.");
         return Result.Ok();
     }
@@ -208,7 +208,7 @@ public sealed class TripService(
         var attachments = selected.Where(vehicle => vehicle.Id != primaryId).ToArray();
         if (attachments.Any(vehicle => !vehicle.IsTowable))
             return Result<TripFleet>.Failure("Only trailers and containers can be attached to a trip.");
-        if (requireAvailable && selected.Any(vehicle => vehicle.VehicleStatus != VehicleStatusEnum.Available))
+        if (selected.Any(vehicle => !vehicle.IsActive || (requireAvailable && vehicle.VehicleStatus != VehicleStatusEnum.Available)))
             return Result<TripFleet>.Failure("The primary vehicle or one of the attachments is unavailable.");
 
         return Result<TripFleet>.Ok(new TripFleet(primary, attachments));

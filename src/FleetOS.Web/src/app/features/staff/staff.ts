@@ -17,9 +17,12 @@ import { Authorization } from '../../core/access';
 import { Api, readError } from '../../core/api';
 import { load } from '../../core/load-state';
 import type { ApiError } from '../../core/models/api.model';
+import { SessionService } from '../../core/session';
 import type { DataRow } from '../../shared/models/records.model';
+import type { TableOperation } from '../../shared/models/table.model';
 import { column as c } from '../../shared/records';
 import { Table } from '../../shared/table';
+import { TableBulkActions, TableOperations } from '../../shared/table-operations';
 import { Loading, Modal, Notifications, PageHeader, readableLabel, State } from '../../shared/ui';
 import { field, flag, select } from '../records/catalog-fields';
 import type { RecordPayload } from '../records/models/record-form.model';
@@ -30,7 +33,7 @@ import type { Dialog, SetupCode, StaffRole, StaffRow } from './models/staff.mode
   selector: 'app-staff',
   imports: [
     Loading, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatMenuModule,
-    Modal, PageHeader, RecordForm, State, Table,
+    Modal, PageHeader, RecordForm, State, Table, TableBulkActions, TableOperations,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './staff.html',
@@ -38,6 +41,7 @@ import type { Dialog, SetupCode, StaffRole, StaffRow } from './models/staff.mode
 export class Staff {
   private readonly api = inject(Api);
   private readonly auth = inject(Authorization);
+  private readonly session = inject(SessionService);
   protected readonly canManageSuperAdmins = computed(() => this.auth.allows({ roles: ['SuperAdmin'] }));
   private readonly destroy = inject(DestroyRef);
   private readonly notifications = inject(Notifications);
@@ -93,6 +97,25 @@ export class Staff {
     const staff = this.rows().find((item) => item.id === row?.id);
     if (mode === 'invite') this.dialog.set({ mode });
     else if (staff) this.dialog.set({ mode, row: staff });
+  }
+
+  protected readonly canChangeAccount = (row: DataRow): boolean =>
+    row.id !== this.session.user()?.id && (row['role'] !== 'SuperAdmin' || this.canManageSuperAdmins());
+
+  protected hasManageableAccounts(rows: readonly DataRow[]): boolean {
+    return rows.some(this.canChangeAccount);
+  }
+
+  protected run(operations: TableOperations, operation: TableOperation, rows: readonly DataRow[]): void {
+    if (!this.hasManageableAccounts(rows)) return;
+    const eligible = rows.filter((row) => this.eligible(row, operation));
+    operations.open(operation, eligible, (row) => operation === 'delete'
+      ? this.api.send('DELETE', `staff/${row.id}`)
+      : this.api.send('PUT', `staff/${row.id}/activation`, { active: operation === 'activate' }));
+  }
+
+  private eligible(row: DataRow, operation: TableOperation): boolean {
+    return this.canChangeAccount(row) && (operation === 'delete' || row['isEnabled'] !== (operation === 'activate'));
   }
 
   protected reload(): void {

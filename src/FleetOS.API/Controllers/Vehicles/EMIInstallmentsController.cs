@@ -4,6 +4,10 @@ using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Vehicles.DTOs;
 using FleetOS.Application.Features.Vehicles.Interfaces;
+using FleetOS.Domain.Enums;
+using FleetOS.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FleetOS.API.Controllers.Vehicles
@@ -73,6 +77,32 @@ namespace FleetOS.API.Controllers.Vehicles
                 },
                 response);
         }
+
+        [HttpPut("{id:guid}")]
+        public async Task<IActionResult> Update(Guid id, UpdateScheduleRequest request,
+            [FromServices] FleetDbContext db, CancellationToken ct)
+        {
+            if (request.EMIAmount is null or < 0.01m)
+                return BadRequest(new { message = "Enter a scheduled amount of at least 0.01." });
+
+            var updatedAt = DateTime.UtcNow;
+            var updatedBy = User.Identity?.Name ?? "System";
+            var rows = await db.EMIs.Where(row => row.Id == id &&
+                (row.Status == EMIStatusEnum.Pending || row.Status == EMIStatusEnum.Overdue))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(row => row.DueDate, request.DueDate!.Value)
+                    .SetProperty(row => row.EMIAmount, request.EMIAmount!.Value)
+                    .SetProperty(row => row.UpdatedAt, updatedAt)
+                    .SetProperty(row => row.UpdatedBy, updatedBy), ct);
+
+            if (rows > 0)
+                return NoContent();
+            return await db.EMIs.AnyAsync(row => row.Id == id, ct)
+                ? Conflict(new { message = "Installments with payments cannot be rescheduled." })
+                : NotFound(new { message = "EMI installment not found." });
+        }
+
+        public sealed record UpdateScheduleRequest([Required] DateOnly? DueDate, [Required] decimal? EMIAmount);
 
         [HttpPost("{id:guid}/mark-paid")]
         public async Task<IActionResult>

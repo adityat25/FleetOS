@@ -107,42 +107,25 @@ public sealed class StaffAccounts(
     }
 
     public async Task<IdentityResult> UpdateAsync(
-        Guid userId, Guid roleId, bool enabled, bool canManageSuperAdmins, CancellationToken cancellationToken)
+        Guid userId, Guid? roleId, bool enabled, bool canManageSuperAdmins, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var user = await users.FindByIdAsync(userId.ToString());
         if (user is null)
             return Failure("UnknownUser", "Staff account not found.");
 
-        var role = await roles.FindByIdAsync(roleId.ToString());
-        if (role is null)
+        var currentRole = (await users.GetRolesAsync(user)).SingleOrDefault();
+        var roleName = roleId is Guid requestedRole ? (await roles.FindByIdAsync(requestedRole.ToString()))?.Name : currentRole;
+        if (roleName is null)
             return Failure("UnknownRole", "Choose an existing FleetOS role.");
 
-        var currentRole = (await users.GetRolesAsync(user)).SingleOrDefault();
-        if (!canManageSuperAdmins && (currentRole == FleetRoles.SuperAdmin || role.Name == FleetRoles.SuperAdmin))
-            return ProtectedAccount();
-
-        var development = environment.IsDevelopment();
-        var otherUsableAccounts = Accounts.Where(account => account.Id != user.Id && account.IsEnabled &&
-            account.EmailConfirmed && (development || account.Id != DevelopmentAccountId));
-
-        if (currentRole == FleetRoles.SuperAdmin && user.IsEnabled && (!enabled || role.Name != FleetRoles.SuperAdmin) &&
-            !await otherUsableAccounts.AnyAsync(account => account.Role == FleetRoles.SuperAdmin, cancellationToken))
-        {
-            return Failure("LastSuperAdmin", "FleetOS must have at least one enabled Super Admin.");
-        }
-
-        if (currentRole == FleetRoles.Admin && user.IsEnabled && (!enabled || role.Name != FleetRoles.Admin) &&
-            !await otherUsableAccounts.AnyAsync(account => account.Role == FleetRoles.Admin || account.Role == FleetRoles.SuperAdmin,
-                cancellationToken))
-        {
-            return Failure("LastAdmin", "FleetOS must have at least one enabled administrator.");
-        }
-
-        if (currentRole == role.Name && user.IsEnabled == enabled)
+        var access = await CheckAccessChangeAsync(user, currentRole, roleName, enabled, canManageSuperAdmins, cancellationToken);
+        if (!access.Succeeded)
+            return access;
+        if (currentRole == roleName && user.IsEnabled == enabled)
             return IdentityResult.Success;
 
-        if (currentRole != role.Name)
+        if (currentRole != roleName)
         {
             if (currentRole is not null)
             {
@@ -151,7 +134,7 @@ public sealed class StaffAccounts(
                     return removed;
             }
 
-            var added = await users.AddToRoleAsync(user, role.Name!);
+            var added = await users.AddToRoleAsync(user, roleName);
             if (!added.Succeeded)
                 return added;
         }
@@ -161,6 +144,46 @@ public sealed class StaffAccounts(
         if (result.Succeeded)
             await transaction.CommitAsync(cancellationToken);
         return result;
+    }
+
+    public async Task<IdentityResult> DeleteAsync(Guid userId, bool canManageSuperAdmins, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var user = await users.FindByIdAsync(userId.ToString());
+        if (user is null)
+            return Failure("UnknownUser", "Staff account not found.");
+
+        var currentRole = (await users.GetRolesAsync(user)).SingleOrDefault();
+        var access = await CheckAccessChangeAsync(user, currentRole, null, false, canManageSuperAdmins, cancellationToken);
+        if (!access.Succeeded)
+            return access;
+
+        var result = await users.DeleteAsync(user);
+        if (result.Succeeded)
+            await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<IdentityResult> CheckAccessChangeAsync(StaffUser user, string? currentRole, string? roleName,
+        bool enabled, bool canManageSuperAdmins, CancellationToken cancellationToken)
+    {
+        if (!canManageSuperAdmins && (currentRole == FleetRoles.SuperAdmin || roleName == FleetRoles.SuperAdmin))
+            return ProtectedAccount();
+
+        var development = environment.IsDevelopment();
+        var otherUsableAccounts = Accounts.Where(account => account.Id != user.Id && account.IsEnabled &&
+            account.EmailConfirmed && (development || account.Id != DevelopmentAccountId));
+
+        if (currentRole == FleetRoles.SuperAdmin && user.IsEnabled && (!enabled || roleName != FleetRoles.SuperAdmin) &&
+            !await otherUsableAccounts.AnyAsync(account => account.Role == FleetRoles.SuperAdmin, cancellationToken))
+            return Failure("LastSuperAdmin", "FleetOS must have at least one enabled Super Admin.");
+
+        if (currentRole == FleetRoles.Admin && user.IsEnabled && (!enabled || roleName != FleetRoles.Admin) &&
+            !await otherUsableAccounts.AnyAsync(account => account.Role == FleetRoles.Admin || account.Role == FleetRoles.SuperAdmin,
+                cancellationToken))
+            return Failure("LastAdmin", "FleetOS must have at least one enabled administrator.");
+
+        return IdentityResult.Success;
     }
 
     public Task<IdentityResult> BootstrapAdminAsync(string email, string password, CancellationToken cancellationToken) =>

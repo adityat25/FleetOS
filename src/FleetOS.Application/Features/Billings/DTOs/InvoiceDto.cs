@@ -9,6 +9,7 @@ public class InvoiceDto
         get;
         set;
     }
+    public bool IsActive { get; set; }
 
     public Guid TripId
     {

@@ -425,7 +425,7 @@ public sealed class AuthenticationTests
     }
 
     internal sealed class FleetApiTestHost(
-        IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? clock = null) : WebApplicationFactory<Program>
+        IReadOnlyDictionary<string, string?>? overrides = null, TimeProvider? clock = null, IChatService? chat = null) : WebApplicationFactory<Program>
     {
         private readonly string fleetConnection = CreateConnectionString("FleetOS_AuthTests");
         private readonly string jobsConnection = CreateConnectionString("FleetOS_JobsTests");
@@ -455,6 +455,11 @@ public sealed class AuthenticationTests
                 services.RemoveAll<IQdrantService>();
                 services.AddScoped<IQdrantService>(_ =>
                     throw new InvalidOperationException("Fleet and authentication endpoints must work without Qdrant."));
+                if (chat is not null)
+                {
+                    services.RemoveAll<IChatService>();
+                    services.AddSingleton(chat);
+                }
                 if (clock is not null)
                 {
                     services.RemoveAll<TimeProvider>();

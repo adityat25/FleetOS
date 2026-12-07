@@ -25,6 +25,7 @@ import { catalog } from './catalog';
 import type { RecordAction, RecordResource } from './models/record-catalog.model';
 import type { RecordPayload } from './models/record-form.model';
 import { RecordForm } from './record-form';
+import { RecordTable } from './record-table';
 
 @Component({
   selector: 'app-record-detail',
@@ -37,6 +38,7 @@ import { RecordForm } from './record-form';
     Modal,
     PageHeader,
     RecordForm,
+    RecordTable,
     RouterLink,
     State,
     Table,
@@ -52,8 +54,10 @@ export class RecordDetail {
   private readonly destroy = inject(DestroyRef);
   private readonly notifications = inject(Notifications);
   private readonly actionForm = viewChild(RecordForm);
+  private confirmingClose = false;
   protected readonly resource = this.route.snapshot.data['resource'] as RecordResource;
   protected readonly config = catalog[this.resource.key];
+  protected readonly allocationConfig = catalog.allocations;
   protected readonly base = '/' + this.resource.group + '/' + this.resource.key;
   private readonly endpoint = this.resource.endpoint ?? this.resource.key;
   protected readonly id = toSignal(this.route.paramMap.pipe(map((params) => params.get('id')!)), {
@@ -127,12 +131,22 @@ export class RecordDetail {
   }
 
   protected close(): void {
-    if (
-      !this.busy() &&
-      (!this.actionForm()?.form.dirty || window.confirm('Discard your unsaved changes?'))
-    ) {
+    if (this.busy() || this.confirmingClose) return;
+    if (!this.actionForm()?.form.dirty) {
       this.dialog.set(null);
+      return;
     }
+
+    this.confirmingClose = true;
+    this.notifications
+      .confirmDiscard()
+      .pipe(
+        takeUntilDestroyed(this.destroy),
+        finalize(() => (this.confirmingClose = false)),
+      )
+      .subscribe((discard) => {
+        if (discard && !this.busy()) this.dialog.set(null);
+      });
   }
 
   protected apply(payload?: RecordPayload): void {

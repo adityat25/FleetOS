@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,7 +7,6 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
 import { combineLatest, map, of, switchMap, timer } from 'rxjs';
 import { Authorization, HasPermission, permission } from '../../core/access';
@@ -17,11 +16,12 @@ import type { Page } from '../../core/models/api.model';
 import { resourceLinks } from '../../core/navigation';
 import type { DataRow } from '../../shared/models/records.model';
 import { guid } from '../../shared/records';
-import { Pagination, Table } from '../../shared/table';
+import { Pagination } from '../../shared/table';
 import { Loading, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
 import { vehicleTypes } from './catalog-fleet';
 import type { RecordResource } from './models/record-catalog.model';
+import { RecordTable } from './record-table';
 
 @Component({
   selector: 'app-record-list',
@@ -35,13 +35,12 @@ import type { RecordResource } from './models/record-catalog.model';
     MatProgressBarModule,
     MatSelectModule,
     MatTabsModule,
-    MatTooltipModule,
     PageHeader,
     Pagination,
+    RecordTable,
     RouterLink,
     RouterLinkActive,
     State,
-    Table,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './record-list.html',
@@ -65,7 +64,6 @@ export class RecordList {
   protected readonly config = catalog[this.resource.key];
   protected readonly base = '/' + this.resource.group + '/' + this.resource.key;
   protected readonly write = this.config.write ?? permission.write;
-  protected readonly showActions = computed(() => !!this.config.edit && this.auth.has(this.write));
   protected readonly canReadTrip = this.auth.has(permission.read);
   protected readonly siblings = computed(() =>
     resourceLinks.filter(
@@ -77,7 +75,7 @@ export class RecordList {
   protected readonly vehicleTypes = vehicleTypes;
   protected readonly vehicleType = computed(() => this.query().vehicleType);
   private readonly tripRefresh = signal(0);
-  private readonly endpoint = this.resource.endpoint ?? this.resource.key;
+  protected readonly endpoint = this.resource.endpoint ?? this.resource.key;
   protected readonly tripId = toSignal(
     this.route.queryParamMap.pipe(
       map((params) =>
@@ -139,6 +137,15 @@ export class RecordList {
       (column) => !rows?.length || rows.some((row) => column.key in row),
     );
   });
+
+  constructor() {
+    effect(() => {
+      const state = this.state();
+      if (state?.state !== 'ready') return;
+      const lastPage = Math.max(state.data.totalPages, 1);
+      if (this.query().pageNumber > lastPage) this.go(lastPage);
+    });
+  }
 
   protected go(pageNumber: number): void {
     this.query.update((query) => ({ ...query, pageNumber }));

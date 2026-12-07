@@ -144,7 +144,7 @@ const serviceFields = [
   reference(
     'vehicleOdometerHistoryId',
     'Odometer record',
-    { resource: 'odometers', labelKey: 'odometerReading' },
+    { resource: 'odometers', labelKey: 'odometerReading', filterBy: 'vehicleId' },
     false,
   ),
   datetime('serviceDate'),

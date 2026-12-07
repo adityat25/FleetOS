@@ -1,4 +1,17 @@
 @if (visible().length) {
+  @if (bulkActions() && (viewport.mobile() || selected().length)) {
+    <div class="table-selection cluster">
+      @if (viewport.mobile()) {
+        <ng-container [ngTemplateOutlet]="selectAll" />
+      }
+      @if (bulkActions(); as bulkTemplate) {
+        @if (selected().length) {
+          <span class="small" role="status">{{ selected().length }} selected</span>
+          <ng-container [ngTemplateOutlet]="bulkTemplate" [ngTemplateOutletContext]="{ $implicit: selected() }" />
+        }
+      }
+    </div>
+  }
   @if (viewport.mobile()) {
     @let primary = columns()[0];
     @let status = statusColumn();
@@ -26,8 +39,11 @@
     <ul class="record-cards" [attr.aria-label]="label()">
       @for (row of visible(); track row.id) {
         <li class="record-card">
-          @if (primary) {
-            <div class="record-card-header">
+          <div class="record-card-header">
+            @if (bulkActions()) {
+              <ng-container [ngTemplateOutlet]="selectRow" [ngTemplateOutletContext]="{ $implicit: row }" />
+            }
+            @if (primary) {
               <div class="record-card-title">
                 <ng-container
                   [ngTemplateOutlet]="cell"
@@ -40,8 +56,11 @@
                   [ngTemplateOutletContext]="{ row, column: status, first: false }"
                 />
               }
-            </div>
-          }
+            }
+            @if (actions(); as actionTemplate) {
+              <ng-container [ngTemplateOutlet]="actionTemplate" [ngTemplateOutletContext]="{ $implicit: row }" />
+            }
+          </div>
           @if (secondary().length) {
             <dl class="record-card-values">
               @for (column of secondary(); track column.key) {
@@ -56,14 +75,6 @@
                 </div>
               }
             </dl>
-          }
-          @if (actions(); as actionTemplate) {
-            <div class="record-card-actions">
-              <ng-container
-                [ngTemplateOutlet]="actionTemplate"
-                [ngTemplateOutletContext]="{ $implicit: row }"
-              />
-            </div>
           }
         </li>
       }
@@ -82,6 +93,16 @@
         (matSortChange)="ordering.set($event)"
       >
         <caption class="sr-only">{{ label() }}</caption>
+        @if (bulkActions()) {
+          <ng-container matColumnDef="__select">
+            <th mat-header-cell *matHeaderCellDef class="table-select-cell" scope="col">
+              <ng-container [ngTemplateOutlet]="selectAll" />
+            </th>
+            <td mat-cell *matCellDef="let row" class="table-select-cell">
+              <ng-container [ngTemplateOutlet]="selectRow" [ngTemplateOutletContext]="{ $implicit: row }" />
+            </td>
+          </ng-container>
+        }
         @for (column of displayed(); track column.key; let first = $first) {
           <ng-container [matColumnDef]="column.key">
             <th
@@ -103,8 +124,8 @@
         }
         @if (actions(); as actionTemplate) {
           <ng-container matColumnDef="__actions">
-            <th mat-header-cell *matHeaderCellDef scope="col">Actions</th>
-            <td mat-cell *matCellDef="let row">
+            <th mat-header-cell *matHeaderCellDef class="table-action-cell" scope="col">Actions</th>
+            <td mat-cell *matCellDef="let row" class="table-action-cell">
               <ng-container
                 [ngTemplateOutlet]="actionTemplate"
                 [ngTemplateOutletContext]="{ $implicit: row }"
@@ -125,6 +146,25 @@
 } @else {
   <app-state title="No records yet" [message]="emptyMessage()" />
 }
+
+<ng-template #selectAll>
+  <mat-checkbox
+    [aria-label]="'Select all visible ' + label().toLowerCase()"
+    [checked]="eligible().length > 0 && selected().length === eligible().length"
+    [indeterminate]="selected().length > 0 && selected().length < eligible().length"
+    [disabled]="selectionDisabled() || !eligible().length"
+    (change)="toggleAll($event.checked)"
+  >{{ viewport.mobile() ? 'Select all' : '' }}</mat-checkbox>
+</ng-template>
+
+<ng-template #selectRow let-row>
+  <mat-checkbox
+    [aria-label]="selectLabel(row)"
+    [checked]="selectedIds().has(row.id)"
+    [disabled]="selectionDisabled() || !selectable()(row)"
+    (change)="toggleRow(row.id, $event.checked)"
+  />
+</ng-template>
 
 <ng-template #cell let-row="row" let-column="column" let-first="first">
   @let text = format(row[column.key], column);

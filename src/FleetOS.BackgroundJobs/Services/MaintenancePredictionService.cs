@@ -1,192 +1,156 @@
-﻿using FleetOS.Application.Repositories;
+using FleetOS.Application.Repositories;
 using FleetOS.BackgroundJobs.Interfaces;
 using FleetOS.Domain.Entities.Analytics;
+using FleetOS.Domain.Entities.Vehicles;
 
 namespace FleetOS.BackgroundJobs.Services;
 
-public sealed class MaintenancePredictionService
-    : IMaintenancePredictionService
+public sealed class MaintenancePredictionService(
+    IVehicleRepository vehicles,
+    IRepository<MaintenancePrediction> predictions,
+    IUnitOfWork unitOfWork) : IMaintenancePredictionService
 {
-    private readonly IVehicleRepository _vehicleRepository;
-    private readonly IRepository<MaintenancePrediction> _maintenancePredictions;
-    private readonly IUnitOfWork _unitOfWork;
-
-    private const int ServiceIntervalKm = 10000;
-    private const int AvgDailyKm = 250;
-
-    public MaintenancePredictionService(
-        IVehicleRepository vehicleRepository,
-        IRepository<MaintenancePrediction> maintenancePredictions,
-        IUnitOfWork unitOfWork)
-    {
-        _vehicleRepository = vehicleRepository;
-        _maintenancePredictions = maintenancePredictions;
-        _unitOfWork = unitOfWork;
-    }
+    private const int DefaultServiceIntervalKm = 10_000;
+    private const int DefaultDailyKm = 250;
+    private const int MileageHistoryDays = 90;
 
     public async Task GeneratePredictionsAsync()
     {
-        var vehicles = await _vehicleRepository.ListWithMaintenanceHistoryAsync();
-
-        foreach (var vehicle in vehicles)
+        var capturedAt = DateTime.UtcNow;
+        foreach (var vehicle in await vehicles.ListWithMaintenanceHistoryAsync())
         {
-            var latestOdometer =
-                vehicle.OdometerHistories
-                    .OrderByDescending(x => x.ReadingDate)
-                    .FirstOrDefault();
-
-            if (latestOdometer is null)
-            {
+            var readings = vehicle.OdometerHistories
+                .Where(reading => reading.ReadingDate <= capturedAt)
+                .OrderByDescending(reading => reading.ReadingDate)
+                .ThenByDescending(reading => reading.Id)
+                .ToList();
+            var current = readings.FirstOrDefault();
+            var service = vehicle.ServiceHistories
+                .Where(record => record.ServiceDate <= capturedAt)
+                .OrderByDescending(record => record.ServiceDate)
+                .ThenByDescending(record => record.Id)
+                .FirstOrDefault();
+            var existing = await predictions.FindAsync(prediction => prediction.VehicleId == vehicle.Id);
+            if (current is null && service is null && existing is null)
                 continue;
-            }
 
-            var currentKm =
-                latestOdometer.OdometerReading;
-
-            var latestService =
-                vehicle.ServiceHistories
-                    .OrderByDescending(x => x.ServiceDate)
-                    .FirstOrDefault();
-
-            int remainingKm;
-            decimal riskScore;
             var reasons = new List<string>();
+            DateTime? calendarDue = service?.NextServiceDate?.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            if (calendarDue is { } date)
+                reasons.Add($"Scheduled date: {date:dd MMM yyyy}.");
 
-            if (latestService is null)
+            var remainingKm = RemainingKm(vehicle.Id, current, service, calendarDue.HasValue, reasons);
+            DateTime? mileageDue = null;
+            if (current is not null && remainingKm is { } distance)
             {
-                remainingKm = 0;
-                riskScore = 90;
-
-                reasons.Add(
-                    "No service history available.");
-            }
-            else
-            {
-                var serviceKm =
-    latestService
-        .VehicleOdometerHistory?
-        .OdometerReading
-    ?? 0;
-
-                var kmSinceLastService =
-                    currentKm
-                    - serviceKm;
-
-                remainingKm =
-                    Math.Max(
-                        ServiceIntervalKm
-                        - (int)kmSinceLastService,
-                        0);
-
-                riskScore =
-                    CalculateRiskScore(
-                        remainingKm);
-
-                if (remainingKm == 0)
+                var dailyKm = DefaultDailyKm;
+                if (distance > 0)
                 {
-                    reasons.Add("Service interval reached or exceeded.");
+                    var previous = readings.FirstOrDefault(reading =>
+                        reading.ReadingDate >= current.ReadingDate.AddDays(-MileageHistoryDays) &&
+                        reading.ReadingDate < current.ReadingDate &&
+                        reading.OdometerReading < current.OdometerReading);
+                    if (previous is not null)
+                    {
+                        var dailyAverage = (current.OdometerReading - previous.OdometerReading) /
+                            (current.ReadingDate - previous.ReadingDate).TotalDays;
+                        mileageDue = MileageDueDate(current.ReadingDate, distance, dailyAverage);
+                    }
+                    else
+                    {
+                        reasons.Add($"Mileage estimate uses {dailyKm} km/day because recent readings are limited.");
+                        mileageDue = MileageDueDate(current.ReadingDate, distance, dailyKm);
+                    }
                 }
-                else if (remainingKm <= 1000)
+                else
                 {
+                    mileageDue = current.ReadingDate.Date;
+                }
+
+                if (distance == 0)
+                    reasons.Add("Service mileage reached.");
+                else if (distance <= 1_000)
                     reasons.Add("Service due within 1,000 km.");
-                }
-                else if (remainingKm <= 3000)
-                {
-                    reasons.Add(
-                        "Approaching service interval.");
-                }
+                else if (distance <= 3_000)
+                    reasons.Add("Approaching service mileage.");
             }
 
-            var recentBreakdowns =
-                vehicle.VehicleBreakdowns
-                    .Count(x =>
-                        x.CreatedAt >=
-                        DateTime.UtcNow.AddMonths(-6));
+            var due = calendarDue is null ? mileageDue :
+                mileageDue is null || calendarDue <= mileageDue ? calendarDue : mileageDue;
+            if (due is null && remainingKm is null)
+                reasons.Insert(0, "Insufficient data for a service estimate.");
 
-            if (recentBreakdowns > 0)
+            decimal? risk = due is null && remainingKm is null ? null :
+                Math.Max(
+                    remainingKm is { } km ? RiskFromDistance(km) : 0,
+                    due is { } dueDate ? RiskFromDistance((dueDate.Date - capturedAt.Date).TotalDays * DefaultDailyKm) : 0);
+
+            var breakdowns = vehicle.VehicleBreakdowns.Count(breakdown =>
+                breakdown.BreakdownDate >= capturedAt.AddMonths(-6) && breakdown.BreakdownDate <= capturedAt);
+            if (breakdowns > 0)
             {
-                riskScore += recentBreakdowns * 10;
-
-                reasons.Add(
-                    $"{recentBreakdowns} breakdown(s) occurred in last 6 months.");
+                risk = risk is { } score ? Math.Min(score + breakdowns * 10m, 100m) : null;
+                reasons.Add($"{breakdowns} breakdown(s) occurred in the last 6 months.");
             }
 
-            riskScore =
-                Math.Min(
-                    riskScore,
-                    100);
-
-            var predictedServiceDate =
-                EstimateServiceDate(
-                    remainingKm);
-
-            var predictionReason =
-                string.Join(
-                    Environment.NewLine,
-                    reasons);
-
-            var existingPrediction =
-                await _maintenancePredictions.FindAsync(x =>
-                        x.VehicleId == vehicle.Id);
-
-            if (existingPrediction is null)
-            {
-                var prediction =
-                    new MaintenancePrediction(
-                        vehicle.Id,
-                        predictedServiceDate,
-                        riskScore,
-                        predictionReason,
-                        remainingKm,
-                        "System");
-
-                await _maintenancePredictions.AddAsync(prediction);
-            }
+            var reason = string.Join(Environment.NewLine, reasons);
+            if (existing is null)
+                await predictions.AddAsync(new MaintenancePrediction(vehicle.Id, due, risk, reason, remainingKm, "System", capturedAt));
             else
-            {
-                existingPrediction
-                    .UpdatePrediction(
-                        predictedServiceDate,
-                        riskScore,
-                        predictionReason,
-                        remainingKm,
-                        "System");
-            }
+                existing.UpdatePrediction(due, risk, reason, remainingKm, "System", capturedAt);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await unitOfWork.SaveChangesAsync();
     }
 
-    private static decimal CalculateRiskScore(
-        int remainingKm)
+    private static int? RemainingKm(
+        Guid vehicleId, VehicleOdometerHistory? current, ServiceHistory? service,
+        bool hasCalendarSchedule, List<string> reasons)
     {
-        if (remainingKm <= 1000)
+        if (service is null)
         {
-            return 90;
+            reasons.Add("No service history available.");
+            return null;
         }
 
-        if (remainingKm <= 3000)
+        if (current is null)
         {
-            return 70;
+            reasons.Add("No odometer reading available.");
+            return null;
         }
 
-        if (remainingKm <= 5000)
+        if (service.NextServiceKm is { } target)
+            return (int)Math.Clamp(target - current.OdometerReading, 0, int.MaxValue);
+
+        if (hasCalendarSchedule)
+            return null;
+
+        var serviceReading = service.VehicleOdometerHistory;
+        if (serviceReading is null || serviceReading.VehicleId != vehicleId ||
+            serviceReading.ReadingDate > current.ReadingDate ||
+            serviceReading.OdometerReading > current.OdometerReading)
         {
-            return 50;
+            reasons.Add("No valid odometer reading linked to the last service.");
+            return null;
         }
 
-        return 20;
+        reasons.Add($"Using the default {DefaultServiceIntervalKm:N0} km service interval.");
+        return (int)Math.Max(DefaultServiceIntervalKm - (current.OdometerReading - serviceReading.OdometerReading), 0);
     }
 
-    private static DateTime EstimateServiceDate(
-        int remainingKm)
+    private static DateTime? MileageDueDate(DateTime readingDate, int remainingKm, double dailyKm)
     {
-        var remainingDays =
-            remainingKm <= 0
-                ? 0
-                : remainingKm / AvgDailyKm;
-
-        return DateTime.UtcNow
-            .AddDays(remainingDays);
+        var days = Math.Ceiling(remainingKm / dailyKm);
+        return days <= (DateTime.MaxValue.Date - readingDate.Date).TotalDays
+            ? readingDate.Date.AddDays(days)
+            : null;
     }
+
+    private static decimal RiskFromDistance(double remainingKm) => remainingKm switch
+    {
+        <= 1_000 => 90,
+        <= 3_000 => 70,
+        <= 5_000 => 50,
+        _ => 20
+    };
 }

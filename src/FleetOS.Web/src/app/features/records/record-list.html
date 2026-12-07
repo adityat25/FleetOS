@@ -88,28 +88,21 @@
     @if (data?.state === 'loading') {
       <mat-progress-bar mode="indeterminate" aria-label="Updating records" />
     }
-      <app-table
+      <app-record-table
         [label]="resource.title"
-      [rows]="visiblePage.items"
+        [name]="resource.singular.toLowerCase()"
+        [rows]="visiblePage.items"
         [columns]="columns()"
-        [detailsBase]="base"
-        [compactDetails]="true"
+        [config]="config"
+        [base]="base"
+        [endpoint]="endpoint"
+        [showActivity]="!vehicleRegister"
+        [loading]="data?.state !== 'ready'"
         [search]="vehicleRegister ? '' : search()"
         [filter]="filter()"
-        [actions]="showActions() ? rowActions : null"
+        (changed)="retry()"
       />
     <app-pagination [page]="visiblePage" (pageChange)="go($event)" (sizeChange)="resize($event)" />
     }
   </section>
 </mat-tab-nav-panel>
-
-<ng-template #rowActions let-row>
-  @if (!config.canEdit || config.canEdit(row)) {
-    <a
-      mat-icon-button
-      [routerLink]="[base, row.id, 'edit']"
-      [matTooltip]="'Edit ' + resource.singular.toLowerCase()"
-      [attr.aria-label]="'Edit ' + resource.singular.toLowerCase()"
-    ><mat-icon>edit</mat-icon></a>
-  }
-</ng-template>

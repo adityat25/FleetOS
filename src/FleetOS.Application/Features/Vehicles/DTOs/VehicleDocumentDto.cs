@@ -10,6 +10,7 @@ namespace FleetOS.Application.Features.Vehicles.DTOs;
 public class VehicleDocumentDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public Guid VehicleId { get; set; }
 

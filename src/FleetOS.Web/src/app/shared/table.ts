@@ -5,11 +5,13 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
   TemplateRef,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatPaginatorIntl, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -20,7 +22,7 @@ import { RouterLink } from '@angular/router';
 import type { Page } from '../core/models/api.model';
 import { LayoutViewport } from '../layouts/responsive-layout';
 import type { Column, DataRow } from './models/records.model';
-import type { TableActionContext, TableFilter } from './models/table.model';
+import type { TableActionContext, TableBulkContext, TableFilter } from './models/table.model';
 import { compareRows, valueLabel } from './records';
 import { Badge, State } from './ui';
 
@@ -29,6 +31,7 @@ import { Badge, State } from './ui';
   imports: [
     Badge,
     MatButtonModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatIconModule,
     MatSelectModule,
@@ -50,6 +53,9 @@ export class Table {
   readonly detailsBase = input('');
   readonly compactDetails = input(false);
   readonly actions = input<TemplateRef<TableActionContext> | null>(null);
+  readonly bulkActions = input<TemplateRef<TableBulkContext> | null>(null);
+  readonly selectable = input<(row: DataRow) => boolean>(() => true);
+  readonly selectionDisabled = input(false);
   readonly search = input('');
   readonly filter = input<TableFilter | null>(null);
   readonly sortable = input(true);
@@ -61,12 +67,12 @@ export class Table {
   protected readonly displayed = computed(() => {
     const columns = this.columns();
     if (!this.viewport.tablet() || !this.compactDetails()) return columns;
-    const status = this.statusColumn();
     const active = this.ordering().active;
-    return columns.filter((column, index) => index < 3 || column === status || column.key === active);
+    return columns.filter((column, index) => index < 3 || column.type === 'badge' || column.key === active);
   });
   protected readonly displayedKeys = computed(() => {
     const columns = this.displayed().map((column) => column.key);
+    if (this.bulkActions()) columns.unshift('__select');
     if (this.actions()) columns.push('__actions');
     return columns;
   });
@@ -74,7 +80,7 @@ export class Table {
     const columns = this.columns().slice(1).filter((column) => column !== this.statusColumn());
     if (!this.compactDetails()) return columns;
     const active = this.ordering().active;
-    return columns.filter((column, index) => index < 3 || column.key === active);
+    return columns.filter((column, index) => index < 3 || column.type === 'badge' || column.key === active);
   });
   protected readonly visible = computed(() => {
     const term = this.search().trim().toLocaleLowerCase();
@@ -96,6 +102,32 @@ export class Table {
   });
   protected readonly format = valueLabel;
   protected readonly rowId = (_index: number, row: DataRow) => row.id;
+  protected readonly selectedIds = linkedSignal({
+    source: () => [this.rows(), this.search(), this.filter(), this.bulkActions()],
+    computation: () => new Set<string>(),
+  });
+  protected readonly eligible = computed(() => this.visible().filter(this.selectable()));
+  protected readonly selected = computed(() =>
+    this.eligible().filter((row) => this.selectedIds().has(row.id)),
+  );
+
+  protected toggleAll(checked: boolean): void {
+    this.selectedIds.set(new Set(checked ? this.eligible().map((row) => row.id) : []));
+  }
+
+  protected toggleRow(id: string, checked: boolean): void {
+    this.selectedIds.update((ids) => {
+      const next = new Set(ids);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  protected selectLabel(row: DataRow): string {
+    const column = this.columns()[0];
+    return 'Select ' + (column ? valueLabel(row[column.key], column) : row.id);
+  }
 
   protected orderBy(active: string): void {
     this.ordering.set({ active, direction: 'asc' });

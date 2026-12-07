@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Entities.Analytics;
+using FleetOS.Domain.Entities.Analytics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -18,19 +18,11 @@ public class MaintenancePredictionConfiguration
             .HasPrecision(5, 2);
 
         builder.Property(x =>
-                x.EstimatedRemainingKm)
-            .IsRequired();
-
-        builder.Property(x =>
                 x.PredictionReason)
             .HasMaxLength(500);
 
         builder.Property(x =>
                 x.GeneratedAt)
-            .IsRequired();
-
-        builder.Property(x =>
-                x.PredictedServiceDate)
             .IsRequired();
 
         builder.HasIndex(x =>

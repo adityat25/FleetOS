@@ -9,6 +9,7 @@ public class PaymentDto
         get;
         set;
     }
+    public bool IsActive { get; set; }
 
     public Guid CustomerId
     {

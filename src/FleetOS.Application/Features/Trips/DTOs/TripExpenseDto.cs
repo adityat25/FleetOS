@@ -5,6 +5,7 @@ namespace FleetOS.Application.Features.Trips.DTOs;
 public sealed class TripExpenseDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public Guid TripId { get; set; }
 

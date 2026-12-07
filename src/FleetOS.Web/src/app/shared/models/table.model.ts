@@ -4,6 +4,12 @@ export interface TableActionContext {
   $implicit: DataRow;
 }
 
+export interface TableBulkContext {
+  $implicit: readonly DataRow[];
+}
+
+export type TableOperation = 'activate' | 'deactivate' | 'delete';
+
 export interface TableFilter {
   key: string;
   value: string;

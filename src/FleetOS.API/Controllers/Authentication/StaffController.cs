@@ -47,6 +47,36 @@ public sealed class StaffController(StaffAccounts accounts, ILogger<StaffControl
         return NoContent();
     }
 
+    [HttpPut("{id:guid}/activation")]
+    public async Task<IActionResult> SetEnabled(Guid id, StaffActivationRequest request, CancellationToken cancellationToken)
+    {
+        User.TryGetStaffId(out var administrator);
+        if (id == administrator && !request.Active!.Value)
+            return Conflict(new { message = "You cannot deactivate your own account." });
+
+        var result = await accounts.UpdateAsync(id, null, request.Active!.Value, CanManageSuperAdmins, cancellationToken);
+        if (!result.Succeeded)
+            return Error(result);
+        logger.LogInformation("Staff account {UserId} activation updated by {AdministratorId}", id, administrator);
+        return NoContent();
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    {
+        User.TryGetStaffId(out var administrator);
+        if (id == administrator)
+            return Conflict(new { message = "You cannot delete your own account." });
+
+        var result = await accounts.DeleteAsync(id, CanManageSuperAdmins, cancellationToken);
+        if (!result.Succeeded)
+            return Error(result);
+        logger.LogInformation("Staff account {UserId} deleted by {AdministratorId}", id, administrator);
+        return NoContent();
+    }
+
+    public sealed record StaffActivationRequest([Required] bool? Active);
+
     [HttpPost("{id:guid}/password-setup")]
     public async Task<IActionResult> IssuePasswordSetup(Guid id, CancellationToken cancellationToken)
     {

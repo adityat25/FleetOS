@@ -3,6 +3,7 @@
 public class RouteDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public string RouteCode { get; set; }
         = string.Empty;

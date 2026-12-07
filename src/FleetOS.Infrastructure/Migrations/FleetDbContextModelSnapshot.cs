@@ -205,10 +205,13 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("EstimatedRemainingKm")
+                    b.Property<int?>("EstimatedRemainingKm")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("GeneratedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("InputsCapturedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")
@@ -217,7 +220,7 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
-                    b.Property<DateTime>("PredictedServiceDate")
+                    b.Property<DateTime?>("PredictedServiceDate")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("PredictionReason")
@@ -225,7 +228,7 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<decimal>("RiskScore")
+                    b.Property<decimal?>("RiskScore")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
 

@@ -3,6 +3,7 @@
 public class DriverAssignmentDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public Guid DriverId { get; set; }
 

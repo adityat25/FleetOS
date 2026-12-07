@@ -6,6 +6,7 @@ namespace FleetOS.Application.Features.Customers.DTOs;
 public class CustomerDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public string CustomerCode { get; set; }
         = string.Empty;

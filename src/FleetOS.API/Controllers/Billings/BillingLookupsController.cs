@@ -23,10 +23,10 @@ public sealed class BillingLookupsController(FleetDbContext db) : ControllerBase
         var term = search?.Trim();
         var options = resource switch
         {
-            "customers" => db.Customers.AsNoTracking().Select(customer => new { customer.Id, Label = customer.CustomerName }),
-            "vehicles" => db.Vehicles.AsNoTracking().Select(vehicle => new { vehicle.Id, Label = vehicle.VehicleNumber }),
-            "trips" => db.Trips.AsNoTracking().Select(trip => new { trip.Id, Label = trip.TripNumber }),
-            "completed-trips" => db.Trips.AsNoTracking().Where(trip => trip.TripStatus == TripStatusEnum.Completed)
+            "customers" => db.Customers.AsNoTracking().Where(customer => customer.IsActive).Select(customer => new { customer.Id, Label = customer.CustomerName }),
+            "vehicles" => db.Vehicles.AsNoTracking().Where(vehicle => vehicle.IsActive).Select(vehicle => new { vehicle.Id, Label = vehicle.VehicleNumber }),
+            "trips" => db.Trips.AsNoTracking().Where(trip => trip.IsActive).Select(trip => new { trip.Id, Label = trip.TripNumber }),
+            "completed-trips" => db.Trips.AsNoTracking().Where(trip => trip.IsActive && trip.TripStatus == TripStatusEnum.Completed)
                 .Select(trip => new { trip.Id, Label = trip.TripNumber }),
             _ => null
         };

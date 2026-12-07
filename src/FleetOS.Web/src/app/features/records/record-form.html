@@ -11,6 +11,7 @@
         @let isRequired = required(field);
         <div class="field" [class.field-wide]="field.wide">
           @if (field.kind === 'reference' || field.kind === 'references') {
+            @let filterBy = field.reference?.filterBy;
             <label [attr.id]="id + '-label'" [attr.for]="id">
               {{ field.label }}
               @if (isRequired) {
@@ -21,6 +22,7 @@
               [id]="id"
               [label]="field.label"
               [reference]="field.reference!"
+              [filterValue]="filterBy ? referenceFilterValue(filterBy) : null"
               [value]="referenceValue(field.key)"
               [selectedLabel]="selectedLabel(field)"
               [excludedIds]="selectedIds(field)"
@@ -55,6 +57,16 @@
             @if (message) {
               <span class="field-error" [id]="id + '-error'">{{ message }}</span>
             }
+          } @else if (field.kind === 'datetime') {
+            <app-date-time-picker
+              [formControl]="control"
+              [id]="id"
+              [label]="field.label"
+              [required]="isRequired"
+              [busy]="busy()"
+              [errorMatcher]="errorMatchers[field.key]"
+              [message]="message"
+            />
           } @else if (field.kind === 'date') {
             <mat-form-field appearance="outline" subscriptSizing="dynamic">
               <mat-label>{{ field.label }}</mat-label>
@@ -121,8 +133,7 @@
                     [id]="id"
                     [formControl]="control"
                     [required]="isRequired"
-                    [type]="field.kind === 'datetime' ? 'datetime-local' : field.kind"
-                    [attr.step]="field.kind === 'datetime' ? 1 : null"
+                    [type]="field.kind"
                     [attr.maxlength]="field.max ?? null"
                     [errorStateMatcher]="errorMatchers[field.key]"
                   />

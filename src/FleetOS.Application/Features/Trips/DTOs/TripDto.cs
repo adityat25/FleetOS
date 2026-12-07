@@ -6,6 +6,7 @@ namespace FleetOS.Application.Features.Trips.DTOs;
 public class TripDto
 {
     public Guid Id { get; set; }
+    public bool IsActive { get; set; }
 
     public string TripNumber { get; set; } = null!;
 

@@ -90,11 +90,24 @@
         <header class="card-header">
           <h2>{{ collection.title }}</h2>
         </header>
-        <app-table
-          [label]="collection.title"
-          [rows]="rows(row, collection.key)"
-          [columns]="collection.columns"
-        />
+        @if (collection.key === 'paymentAllocations') {
+          <app-record-table
+            [label]="collection.title"
+            name="payment allocation"
+            [rows]="rows(row, collection.key)"
+            [columns]="collection.columns"
+            [config]="allocationConfig"
+            endpoint="paymentallocations"
+            base="/billing/allocations"
+            (changed)="retry()"
+          />
+        } @else {
+          <app-table
+            [label]="collection.title"
+            [rows]="rows(row, collection.key)"
+            [columns]="collection.columns"
+          />
+        }
       </section>
     }
   </div>

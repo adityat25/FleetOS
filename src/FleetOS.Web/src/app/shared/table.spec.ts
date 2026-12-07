@@ -1,7 +1,51 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatCheckboxHarness } from '@angular/material/checkbox/testing';
 import { MatPaginatorHarness } from '@angular/material/paginator/testing';
-import { Pagination } from './table';
+import { LayoutViewport } from '../layouts/responsive-layout';
+import { Pagination, Table } from './table';
+
+@Component({
+  imports: [Table],
+  template: `
+    <app-table label="Vehicles" [rows]="rows()" [columns]="columns" [bulkActions]="bulk" [search]="search()" />
+    <ng-template #bulk let-rows>{{ rows.length }} ready</ng-template>
+  `,
+})
+class SelectableTable {
+  readonly rows = signal([{ id: '1', name: 'Van' }, { id: '2', name: 'Truck' }]);
+  readonly columns = [{ key: 'name', label: 'Name' }];
+  readonly search = signal('');
+}
+
+describe('Table selection', () => {
+  it('selects visible rows and clears the selection when the filter or page changes', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: LayoutViewport, useValue: { mobile: () => false, tablet: () => false } }],
+    });
+    const fixture = TestBed.createComponent(SelectableTable);
+    fixture.detectChanges();
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const [all, first] = await loader.getAllHarnesses(MatCheckboxHarness);
+
+    await first.check();
+    expect(await all.isIndeterminate()).toBe(true);
+    await all.check();
+    expect(fixture.nativeElement.textContent).toContain('2 ready');
+
+    fixture.componentInstance.search.set('Van');
+    fixture.detectChanges();
+    expect(await all.isChecked()).toBe(false);
+    await all.check();
+    expect(fixture.nativeElement.textContent).toContain('1 ready');
+
+    fixture.componentInstance.rows.set([{ id: '3', name: 'Van 2' }]);
+    fixture.detectChanges();
+    expect(await all.isChecked()).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('ready');
+  });
+});
 
 describe('Pagination', () => {
   it('preserves page size after loading and emits one-based page numbers', async () => {

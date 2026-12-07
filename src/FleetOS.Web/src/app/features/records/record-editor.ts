@@ -10,7 +10,7 @@ import {
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { finalize, map, of, switchMap } from 'rxjs';
+import { finalize, map, of, switchMap, type Observable } from 'rxjs';
 import { Api, missingRecord, readError } from '../../core/api';
 import { load } from '../../core/load-state';
 import type { ApiError } from '../../core/models/api.model';
@@ -63,12 +63,11 @@ export class RecordEditor {
   );
   protected readonly missingRecord = missingRecord;
 
-  canLeave(): boolean {
-    return (
-      !this.session.user() ||
-      (!this.busy() &&
-        (!this.editor()?.form.dirty || window.confirm('Discard your unsaved changes?')))
-    );
+  canLeave(): boolean | Observable<boolean> {
+    if (!this.session.user()) return true;
+    if (this.busy()) return false;
+    if (!this.editor()?.form.dirty) return true;
+    return this.notifications.confirmDiscard().pipe(map((discard) => discard && !this.busy()));
   }
 
   protected beforeUnload(event: BeforeUnloadEvent): void {

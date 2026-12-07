@@ -7,6 +7,7 @@ export interface Reference {
   billingLookup?: string;
   labelFromRecord?: string;
   params?: Record<string, string | number | boolean>;
+  filterBy?: string;
   initialItems?: (row: DataRow) => readonly ReferenceItem[];
 }
 

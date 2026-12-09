@@ -162,6 +162,14 @@ export class Badge {
   }
 }
 
+const compactDialogWidth = '30rem';
+const dialogViewport = {
+  maxWidth: 'calc(100vw - 2rem)',
+  maxHeight: 'calc(100dvh - 2rem)',
+  backdropClass: 'fleet-overlay-backdrop',
+  panelClass: 'fleet-dialog-panel',
+};
+
 @Component({
   selector: 'app-modal',
   imports: [MatButtonModule, MatDialogModule, MatIconModule],
@@ -188,7 +196,7 @@ export class Modal {
   private readonly content = viewChild.required<TemplateRef<unknown>>('content');
   readonly title = input.required<string>();
   readonly busy = input(false);
-  readonly fullScreenOnMobile = input(false);
+  readonly compact = input(false);
   readonly dismissed = output<void>();
 
   constructor() {
@@ -197,17 +205,12 @@ export class Modal {
     const destroy = inject(DestroyRef);
     afterNextRender(() => {
       const dialog = dialogs.open(this.content(), {
+        ...dialogViewport,
         viewContainerRef,
         autoFocus: 'first-heading',
         restoreFocus: true,
         disableClose: true,
-        width: '36rem',
-        maxWidth: 'calc(100vw - 2rem)',
-        maxHeight: 'calc(100dvh - 2rem)',
-        backdropClass: 'fleet-overlay-backdrop',
-        panelClass: this.fullScreenOnMobile()
-          ? ['fleet-dialog-panel', 'fleet-dialog-form']
-          : 'fleet-dialog-panel',
+        width: this.compact() ? compactDialogWidth : '36rem',
       });
       dialog.keydownEvents()
         .pipe(filter((event) => event.key === 'Escape'), takeUntilDestroyed(destroy))
@@ -277,7 +280,8 @@ export class Notifications {
   show(text: string, error = false): void {
     this.snackbar.open(text, 'Dismiss', {
       duration: error ? 12000 : 6000,
-      horizontalPosition: 'center',
+      horizontalPosition: 'right',
+      verticalPosition: 'bottom',
       panelClass: error ? ['fleet-snackbar', 'fleet-snackbar-error'] : 'fleet-snackbar',
     });
   }
@@ -285,14 +289,11 @@ export class Notifications {
   confirmDiscard(): Observable<boolean> {
     return defer(() => {
       const ref = this.dialogs.open<DiscardChangesDialog, void, boolean>(DiscardChangesDialog, {
-        width: '30rem',
-        maxWidth: 'calc(100vw - 2rem)',
-        maxHeight: 'calc(100dvh - 2rem)',
+        ...dialogViewport,
+        width: compactDialogWidth,
         autoFocus: '.discard-keep-editing',
         restoreFocus: true,
         closeOnNavigation: false,
-        backdropClass: 'fleet-overlay-backdrop',
-        panelClass: 'fleet-dialog-panel',
       });
       return ref.afterClosed().pipe(
         map((discard) => discard === true),

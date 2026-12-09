@@ -14,6 +14,7 @@ import {
   text,
 } from './catalog-fields';
 import { fleetRecords, vehicleTypes } from './catalog-fleet';
+import { crewProfileFields, vehicleCrewRoles } from './crew-fields';
 import type { Field, RecordConfig } from './models/record-catalog.model';
 
 export const tripStatus = options('Planned', 'In transit', 'Completed', 'Cancelled');
@@ -31,6 +32,7 @@ const expenseType = options(
   'Fine',
   'Miscellaneous',
 );
+const expenseLabels = [...expenseType, { value: 10, label: 'Crew pay' }];
 const customerType = options('Individual', 'Company', 'Broker', 'Transporter');
 
 const primaryVehicle = reference('vehicleId', 'Primary vehicle', {
@@ -150,6 +152,10 @@ const expenseFields = [
 ];
 
 export const catalog: Record<ResourceKey, RecordConfig> = {
+  'crew-members': {
+    columns: [c('name', 'Name'), c('defaultRole', 'Default role', 'text', vehicleCrewRoles)],
+    create: crewProfileFields,
+  },
   ...fleetRecords,
   ...billingRecords(paymentMode),
   trips: {
@@ -183,6 +189,14 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
         fields: (row) => [
           datetime('actualStartDate', 'Start time'),
           odometer('startOdometerHistoryId', 'Start odometer record', String(row['vehicleId'])),
+          field('useAssignedCrew', 'boolean', { label: 'Use the assigned vehicle crew', default: true }),
+          field('crewMemberIds', 'references', {
+            label: 'Crew who worked this trip',
+            required: false,
+            wide: true,
+            when: (values) => values['useAssignedCrew'] === false,
+            reference: { resource: 'crew-members', labelKey: 'name' },
+          }),
         ],
       },
       {
@@ -215,6 +229,11 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
     ],
     collections: [
       {
+        key: 'crew',
+        title: 'Trip crew',
+        columns: [c('name', 'Name'), c('role', 'Role', 'text', vehicleCrewRoles)],
+      },
+      {
         key: 'vehicleAttachments',
         title: 'Trailer and container attachments',
         columns: [c('vehicleNumber', 'Vehicle'), c('vehicleType', 'Type', 'text', vehicleTypes)],
@@ -245,13 +264,15 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
   expenses: {
     columns: [
       c('tripNumber', 'Trip'),
-      c('expenseType', 'Category', 'text', expenseType),
+      c('expenseType', 'Category', 'text', expenseLabels),
       c('expenseDate', 'Expense date', 'datetime'),
       c('amount', 'Amount', 'money'),
       c('receiptNumber'),
     ],
     create: [trip, ...expenseFields],
     edit: expenseFields,
+    canEdit: (row) => row['expenseType'] !== 10,
+    canDelete: (row) => row['expenseType'] !== 10,
     write: permission.billing,
   },
   customers: {

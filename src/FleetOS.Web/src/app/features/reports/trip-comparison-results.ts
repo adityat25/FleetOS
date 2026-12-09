@@ -27,9 +27,9 @@ import type { TripComparison } from './trip-comparison.models';
           </header>
           <dl class="detail-grid">
             @if (report.includesProfit) {
-              <div><dt>Recorded trip profit</dt><dd>{{ (vehicle.profit | currency: report.currency) ?? 'No completed trips' }}</dd></div>
+              <div><dt>Vehicle profit</dt><dd>{{ (vehicle.profit | currency: report.currency) ?? '—' }}</dd></div>
               <div><dt>Freight</dt><dd>{{ (vehicle.freight | currency: report.currency) ?? '—' }}</dd></div>
-              <div><dt>Recorded trip expenses</dt><dd>{{ (vehicle.expenses | currency: report.currency) ?? '—' }}</dd></div>
+              <div><dt>Total expenses</dt><dd>{{ (vehicle.expenses | currency: report.currency) ?? '—' }}</dd></div>
               <div><dt>Margin</dt><dd>{{ vehicle.marginPercent === null ? '—' : (vehicle.marginPercent | number: '1.0-2') + '%' }}</dd></div>
             }
             @if (report.includesFuel) {
@@ -39,19 +39,25 @@ import type { TripComparison } from './trip-comparison.models';
               <div><dt>Trips with matched fuel and distance</dt><dd>{{ vehicle.fuelTripCount }}</dd></div>
             }
           </dl>
-          @if (vehicle.expenseCategories.length) {
+          @if (vehicle.expenseCategories.length || vehicle.dailyCrewPay || vehicle.monthlyCrewPay) {
             <details>
               <summary>Expense categories</summary>
               <dl class="detail-grid">
                 @for (expense of vehicle.expenseCategories; track expense.category) {
                   <div><dt>{{ categoryLabel(expense.category) }}</dt><dd>{{ expense.amount | currency: report.currency }}</dd></div>
                 }
+                @if (vehicle.dailyCrewPay) {
+                  <div><dt>Daily crew pay</dt><dd>{{ vehicle.dailyCrewPay | currency: report.currency }}</dd></div>
+                }
+                @if (vehicle.monthlyCrewPay) {
+                  <div><dt>Monthly crew pay</dt><dd>{{ vehicle.monthlyCrewPay | currency: report.currency }}</dd></div>
+                }
               </dl>
             </details>
           }
         </article>
       } @empty {
-        <p>No completed trips match this period and vehicle filter.</p>
+        <p>No vehicle activity matches this period and filter.</p>
       }
     </div>
   `,
@@ -60,7 +66,7 @@ export class TripComparisonResults {
   readonly result = input.required<TripComparison>();
   protected readonly auth = inject(Authorization);
   protected readonly fleetAccess = permission.read;
-  protected readonly labels = ['', 'Toll', 'Driver allowance', 'Fuel', 'Loading charges', 'Unloading charges', 'Repair', 'Parking', 'Police fine', 'Miscellaneous'];
+  protected readonly labels = ['', 'Toll', 'Driver allowance', 'Fuel', 'Loading charges', 'Unloading charges', 'Repair', 'Parking', 'Police fine', 'Miscellaneous', 'Per-trip crew pay'];
 
   protected categoryLabel(category: number): string {
     return this.labels.at(category) || 'Other';

@@ -1,4 +1,4 @@
-﻿using FleetOS.Application.Authentication;
+using FleetOS.Application.Authentication;
 using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Trips.DTOs;
@@ -25,6 +25,7 @@ public sealed class TripDetailDto
     public bool VehicleUsesFuel { get; set; }
 
     public List<TripVehicleAttachmentDto> VehicleAttachments { get; set; } = [];
+    public List<TripCrewMemberDto> Crew { get; set; } = [];
 
     [OperationalCost]
     public decimal TotalExpense { get; set; }
@@ -44,6 +45,8 @@ public sealed class TripDetailDto
     }
     = [];
 }
+
+public sealed record TripCrewMemberDto(Guid Id, string Name, VehicleCrewRole Role);
 
 public sealed record TripVehicleAttachmentDto(Guid VehicleId, string VehicleNumber, VehicleTypeEnum VehicleType)
 {

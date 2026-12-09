@@ -23,6 +23,11 @@ public class FleetDbContext : DbContext, IUnitOfWork
     }
 
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
+    public DbSet<VehicleCrewMember> VehicleCrewMembers => Set<VehicleCrewMember>();
+    public DbSet<VehicleCrewPayRate> VehicleCrewPayRates => Set<VehicleCrewPayRate>();
+    public DbSet<VehicleCrewDuty> VehicleCrewDuties => Set<VehicleCrewDuty>();
+    public DbSet<TripCrewMember> TripCrewMembers => Set<TripCrewMember>();
+    public DbSet<VehicleCrewAssignment> VehicleCrewAssignments => Set<VehicleCrewAssignment>();
     public DbSet<VehicleType> VehicleTypes => Set<VehicleType>();
     public DbSet<VehicleMaintenanceTemplate> VehicleMaintenanceTemplates => Set<VehicleMaintenanceTemplate>();
     public DbSet<VehicleMaintenanceTemplateItem> VehicleMaintenanceTemplateItems => Set<VehicleMaintenanceTemplateItem>();

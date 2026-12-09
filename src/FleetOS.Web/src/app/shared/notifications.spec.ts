@@ -3,13 +3,14 @@ import { firstValueFrom } from 'rxjs';
 import { Notifications } from './ui';
 
 describe('Notification placement', () => {
-  it.each([false, true])('centers the snackbar when error is %s', (error) => {
+  it.each([false, true])('places the snackbar in the bottom-right when error is %s', (error) => {
     TestBed.inject(Notifications).show('FleetOS notification', error);
     TestBed.tick();
 
     const pane = document.querySelector<HTMLElement>('.cdk-overlay-pane:has(> .fleet-snackbar)');
     expect(pane).not.toBeNull();
-    expect(pane!.parentElement?.style.justifyContent).toBe('center');
+    expect(pane!.parentElement?.style.justifyContent).toBe('flex-end');
+    expect(pane!.parentElement?.style.alignItems).toBe('flex-end');
     expect(pane!.querySelector('.fleet-snackbar-error') !== null).toBe(error);
   });
 });
@@ -40,6 +41,9 @@ describe('Discard changes dialog', () => {
     const container = panel?.querySelector<HTMLElement>('[role="dialog"]');
     expect(panel?.style.width).toBe('30rem');
     expect(panel?.style.maxWidth).toBe('calc(100vw - 2rem)');
+    expect(panel?.style.maxHeight).toBe('calc(100dvh - 2rem)');
+    expect(panel?.parentElement?.style.justifyContent).toBe('center');
+    expect(panel?.parentElement?.style.alignItems).toBe('center');
     expect(document.querySelector('.fleet-overlay-backdrop')).toBeTruthy();
     await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('Keep editing'));
 

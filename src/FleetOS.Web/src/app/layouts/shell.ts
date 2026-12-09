@@ -29,7 +29,7 @@ import { filter, finalize, map, startWith } from 'rxjs';
 import { Authorization } from '../core/access';
 import { readError } from '../core/api';
 import type { ResourceLink } from '../core/models/navigation.model';
-import { navSections, resourceGroups, resourceLinks } from '../core/navigation';
+import { navSections, resourceGroups, sidebarLinks } from '../core/navigation';
 import { SessionService } from '../core/session';
 import { Brand, Notifications, readableLabel } from '../shared/ui';
 import type { Breadcrumb } from './models/shell.model';
@@ -98,7 +98,7 @@ export class Shell {
           .map((item) => ({
             ...item,
             icon: navigationIcons[item.icon] ?? 'circle',
-            children: resourceLinks.filter(
+            children: sidebarLinks.filter(
               (resource) =>
                 '/' + resource.group === item.path &&
                 resource.title !== item.title &&

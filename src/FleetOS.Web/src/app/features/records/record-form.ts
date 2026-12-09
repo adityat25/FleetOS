@@ -4,7 +4,6 @@ import {
   DestroyRef,
   ElementRef,
   inject,
-  Injectable,
   input,
   OnInit,
   output,
@@ -21,13 +20,7 @@ import {
 import { distinctUntilChanged } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import {
-  DateAdapter,
-  ErrorStateMatcher,
-  MAT_DATE_LOCALE,
-  NativeDateAdapter,
-  provideNativeDateAdapter,
-} from '@angular/material/core';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -42,31 +35,13 @@ import { DateTimePicker } from './date-time-picker';
 import type { Field } from './models/record-catalog.model';
 import type { ControlValue, RecordPayload } from './models/record-form.model';
 import type { ReferenceItem } from './models/record-reference.model';
+import { dateOnlyValue, recordDateProviders } from './record-date';
 import { ReferencePicker } from './reference-picker';
 
 function fieldValue(value: ControlValue, kind?: Field['kind']): FieldValue {
   if (!(value instanceof Date)) return value;
-  if (Number.isNaN(value.getTime())) return null;
-  if (kind === 'datetime') return value.toISOString();
-  const year = String(value.getFullYear()).padStart(4, '0');
-  const month = String(value.getMonth() + 1).padStart(2, '0');
-  const day = String(value.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-@Injectable()
-class RecordDateAdapter extends NativeDateAdapter {
-  override parse(value: unknown): Date | null {
-    if (typeof value !== 'string') return super.parse(value);
-    const input = value.trim();
-    if (!input) return null;
-    const local = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(input);
-    const canonical = local
-      ? `${local[3]}-${local[2].padStart(2, '0')}-${local[1].padStart(2, '0')}`
-      : input;
-    const date = apiDate(canonical);
-    return fieldValue(date) === canonical ? date : this.invalid();
-  }
+  if (kind === 'datetime') return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  return dateOnlyValue(value);
 }
 
 const nonBlank: ValidatorFn = (control) =>
@@ -91,11 +66,7 @@ const whole: ValidatorFn = (control) =>
     ReactiveFormsModule,
     ReferencePicker,
   ],
-  providers: [
-    provideNativeDateAdapter(),
-    { provide: MAT_DATE_LOCALE, useValue: 'en-IN' },
-    { provide: DateAdapter, useClass: RecordDateAdapter },
-  ],
+  providers: recordDateProviders,
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './record-form.html',
   styles: `

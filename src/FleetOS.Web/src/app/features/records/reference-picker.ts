@@ -119,7 +119,8 @@ export class ReferencePicker {
     () => this.disabled() || (!!this.reference().filterBy && !this.filterValue()),
   );
   protected readonly serverSearch = computed(
-    () => !!this.billingLookup() || this.reference().resource === 'vehicles',
+    () => !!this.billingLookup() ||
+      this.reference().resource === 'vehicles' || this.reference().resource === 'crew-members',
   );
   private readonly query = computed(() =>
     this.open() && !this.unavailable()

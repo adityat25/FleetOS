@@ -37,7 +37,7 @@ interface Command {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (command(); as current) {
-      <app-modal [title]="labels[current.operation] + ' ' + subject(current)" [busy]="busy()" (dismissed)="close()">
+      <app-modal [title]="labels[current.operation] + ' ' + subject(current)" [compact]="true" [busy]="busy()" (dismissed)="close()">
         <div class="stack">
           <p>{{ labels[current.operation] }} {{ subject(current) }}?</p>
           @if (current.operation === 'archive') {

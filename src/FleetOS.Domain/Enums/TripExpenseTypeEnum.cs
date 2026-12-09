@@ -1,4 +1,4 @@
-﻿namespace FleetOS.Domain.Enums
+namespace FleetOS.Domain.Enums
 {
     public enum TripExpenseTypeEnum
     {
@@ -10,6 +10,7 @@
         Repair = 6,
         Parking = 7,
         PoliceFine = 8,
-        Miscellaneous = 9
+        Miscellaneous = 9,
+        CrewPay = 10
     }
 }

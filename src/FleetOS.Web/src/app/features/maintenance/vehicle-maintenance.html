@@ -1,0 +1,151 @@
+<section class="card card-padding stack maintenance-card" aria-labelledby="vehicle-maintenance-title">
+  <h2 id="vehicle-maintenance-title">Maintenance schedule</h2>
+  @let configuration = config();
+  @if (configuration && configuration.state === 'ready') {
+    @let saved = configuration.data;
+    @if (saved.template; as template) {
+      <div class="template-summary">
+        <strong>{{ template.manufacturer }} {{ template.model }}</strong>
+        <p class="muted small">
+          Version {{ template.version }}@if (!template.isActive) { · Inactive } · {{ template.sourceReference }}
+        </p>
+      </div>
+    } @else if (canWrite() && !saved.matches.length) {
+      <p class="muted small">No published template matches this vehicle.</p>
+    } @else {
+      <p class="muted small">No template assigned.</p>
+    }
+
+    @if (canWrite() && (saved.matches.length || saved.template)) {
+      <form class="template-assignment" (ngSubmit)="assign(saved)">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Maintenance template</mat-label>
+          <mat-select
+            name="template"
+            [ngModel]="chosenTemplate() ?? saved.template?.id ?? ''"
+            (ngModelChange)="chosenTemplate.set($event)"
+            [disabled]="busy()"
+          >
+            <mat-option value="">No template</mat-option>
+            @if (saved.template && !saved.template.isActive) {
+              <mat-option [value]="saved.template.id">
+                Current inactive template · v{{ saved.template.version }}
+              </mat-option>
+            }
+            @for (template of saved.matches; track template.id) {
+              <mat-option [value]="template.id">
+                {{ template.manufacturer }} {{ template.model }} · v{{ template.version }} ·
+                {{ template.engineVariant || 'Any engine' }} · {{ template.operatingProfile || 'Any duty profile' }} ·
+                {{ template.modelYearFrom ?? 'Any year' }}–{{ template.modelYearTo ?? 'Any year' }} · {{ template.sourceReference }}
+              </mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <button mat-stroked-button type="submit" [disabled]="busy() || chosenTemplate() === null">
+          Confirm assignment
+        </button>
+      </form>
+    }
+
+    @if (intervals().length) {
+      <section class="maintenance-section stack" aria-labelledby="maintenance-intervals">
+        <h3 id="maintenance-intervals">Effective intervals</h3>
+        <dl class="detail-grid">
+          @for (row of intervals(); track row.serviceType) {
+            <div>
+              <dt>{{ label(row.serviceType) }}</dt>
+              @if (row.km !== null) {
+                <dd>{{ row.km | number }} km · {{ row.kmSource }}</dd>
+              }
+              @if (row.months !== null) {
+                <dd>{{ row.months }} months · {{ row.monthsSource }}</dd>
+              }
+              @if (row.reason) {
+                <dd>{{ row.reason }}</dd>
+              }
+            </div>
+          }
+        </dl>
+      </section>
+    }
+
+    @if (canWrite()) {
+      <form
+        class="maintenance-section stack"
+        aria-labelledby="maintenance-override"
+        #overrideForm="ngForm"
+        (ngSubmit)="overrideForm.valid && saveOverride(saved)"
+      >
+        <h3 id="maintenance-override">Vehicle interval override</h3>
+        <div class="override-fields" [attr.inert]="busy() ? '' : null">
+          <mat-form-field class="override-service" appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Service</mat-label>
+            <mat-select name="service" [ngModel]="service()" (ngModelChange)="selectService($event, saved)" required>
+              @for (type of serviceTypes; track type.value) {
+                <mat-option [value]="type.value">{{ type.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Kilometres</mat-label>
+            <input matInput type="number" name="km" min="1" step="1" inputmode="numeric"
+              [(ngModel)]="km" placeholder="Inherit" />
+            <mat-error>Enter at least 1 kilometre.</mat-error>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Months</mat-label>
+            <input matInput type="number" name="months" min="1" step="1" inputmode="numeric"
+              [(ngModel)]="months" placeholder="Inherit" />
+            <mat-error>Enter at least 1 month.</mat-error>
+          </mat-form-field>
+          <mat-form-field class="override-reason" appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Reason</mat-label>
+            <input matInput name="reason" maxlength="500" [(ngModel)]="reason" [required]="km !== null || months !== null" />
+            <mat-error>Enter a reason for this override.</mat-error>
+          </mat-form-field>
+        </div>
+        <div class="form-actions">
+          @if (hasOverride(saved)) {
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="removeOverride(saved)">
+              Remove override
+            </button>
+          }
+          <button
+            mat-flat-button
+            type="submit"
+            [disabled]="busy() || overrideForm.invalid || (km === null && months === null) || !reason.trim()"
+          >
+            Save override
+          </button>
+        </div>
+      </form>
+    }
+  } @else if (configuration && configuration.state === 'error') {
+    <app-state kind="error" title="Maintenance configuration unavailable" [message]="configuration.error" [retryable]="true" (retry)="reload()" />
+  } @else {
+    <app-loading label="Loading maintenance configuration" />
+  }
+
+  @if (error(); as message) {
+    <p class="alert alert-error" role="alert">{{ message }}</p>
+  }
+
+  @if (canReadStatus()) {
+    <section class="maintenance-section stack" aria-labelledby="maintenance-thresholds">
+      <h3 id="maintenance-thresholds">Service due thresholds</h3>
+      @let due = status();
+      @if (due && due.state === 'ready') {
+        @if (due.data.status === 'Stale') {
+          <p class="muted small" role="status">Maintenance inputs changed. A recalculation is pending.</p>
+        } @else if (due.data.status === 'No schedule') {
+          <p class="muted small">No recurring maintenance intervals or workshop targets are recorded.</p>
+        }
+        <app-maintenance-thresholds [services]="due.data.services" />
+      } @else if (due && due.state === 'error') {
+        <app-state kind="error" title="Maintenance status unavailable" [message]="due.error" [retryable]="true" (retry)="reload()" />
+      } @else {
+        <app-loading label="Loading service due thresholds" />
+      }
+    </section>
+  }
+</section>

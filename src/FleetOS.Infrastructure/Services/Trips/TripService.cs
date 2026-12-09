@@ -85,9 +85,12 @@ public sealed class TripService(
     public async Task<Result<TripDetailDto>> GetByIdAsync(Guid id, CancellationToken ct)
     {
         var trip = await trips.GetDetailsAsync(id, ct);
-        return trip is null
-            ? Result<TripDetailDto>.Failure("Trip not found.")
-            : Result<TripDetailDto>.Ok(mapper.Map<TripDetailDto>(trip));
+        if (trip is null)
+            return Result<TripDetailDto>.Failure("Trip not found.");
+
+        var detail = mapper.Map<TripDetailDto>(trip);
+        detail.Crew = await TripCrewRecording.ReadAsync(db, trip.Id, ct);
+        return Result<TripDetailDto>.Ok(detail);
     }
 
     public async Task<Result> UpdateAsync(Guid id, UpdateTripRequest request, CancellationToken ct)
@@ -153,6 +156,10 @@ public sealed class TripService(
         if (driver is null || !driver.IsActive || driver.DriverStatus != DriverStatusEnum.Available)
             return Result.Failure("The assigned driver is unavailable.");
 
+        var captured = await TripCrewRecording.CaptureAsync(db, trip, calendar.LocalDate(request.ActualStartDate), request.CrewMemberIds, ct);
+        if (!captured.Success)
+            return captured;
+
         trip.StartTrip(request.StartOdometerHistoryId, request.ActualStartDate);
         SetVehicleStatus(selection.Data!, VehicleStatusEnum.OnTrip);
         driver.ChangeStatus(DriverStatusEnum.OnTrip);
@@ -179,6 +186,7 @@ public sealed class TripService(
         trip.CompleteTrip(request.EndOdometerHistoryId, request.ActualEndDate, request.ActualDistanceKm,
             fleet.Primary.UsesFuel ? request.ActualFuelLiters : null, request.ActualTravelHours, request.ActualTollAmount);
         await ReleaseAsync(trip, fleet, ct);
+        await TripCrewRecording.AddExpensesAsync(db, trip, request.ActualEndDate, ct);
         return await RecordStatusAsync(trip, "Trip completed", "Trip completed successfully.", ct);
     }
 

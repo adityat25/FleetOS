@@ -76,12 +76,20 @@ internal sealed class VehicleTripComparison(FleetDbContext db, FleetCalendar cal
                 Cost = group.Sum(x => x.Fuel)
             });
 
+        var crewCosts = request.IncludeProfit
+            ? (await VehicleCrewCosts.ReadAsync(db, vehicles, request.Period.From,
+                    request.Period.Until < calendar.Today.AddDays(1) ? request.Period.Until : calendar.Today.AddDays(1), ct))
+                .GroupBy(x => x.VehicleId).ToDictionary(x => x.Key,
+                    x => new CrewCost(x.Sum(y => y.Cost.Daily), x.Sum(y => y.Cost.Monthly)))
+            : [];
+        var crewVehicles = crewCosts.Where(x => x.Value.Total > 0).Select(x => x.Key).ToArray();
+
         var rows = from vehicle in vehicles
                    join trip in totals on vehicle.Id equals trip.VehicleId into tripRows
                    from trip in tripRows.DefaultIfEmpty()
                    join fuel in fuelTotals on vehicle.Id equals fuel.VehicleId into fuelRows
                    from fuel in fuelRows.DefaultIfEmpty()
-                   where request.VehicleId.HasValue || trip.Count != null
+                   where request.VehicleId.HasValue || trip.Count != null || crewVehicles.Contains(vehicle.Id)
                    select new
                    {
                        vehicle.Id,
@@ -97,17 +105,36 @@ internal sealed class VehicleTripComparison(FleetDbContext db, FleetCalendar cal
                        FuelPerKm = (decimal?)fuel.Cost / fuel.Distance
                    };
 
+        var limit = Math.Clamp(request.Limit, 1, 200);
         var ranked = rows.OrderBy(x => request.IncludeProfit ? x.Profit == null : x.FuelPerKm == null);
         var selected = (request.HighestFirst
                 ? ranked.ThenByDescending(x => request.IncludeProfit ? x.Profit : x.FuelPerKm)
                 : ranked.ThenBy(x => request.IncludeProfit ? x.Profit : x.FuelPerKm))
             .ThenBy(x => x.VehicleNumber).ThenBy(x => x.Id);
-        var metrics = await selected.Take(Math.Clamp(request.Limit, 1, 200)).ToListAsync(ct);
+
+        // Crew-only vehicles must be ranked after their daily and monthly costs have been applied.
+        var baseMetrics = crewVehicles.Length == 0
+            ? await selected.Take(limit).ToListAsync(ct)
+            : await rows.ToListAsync(ct);
+        var adjusted = baseMetrics.Select(x =>
+        {
+            var crew = crewCosts.GetValueOrDefault(x.Id);
+            var freight = x.Freight ?? (crew.Total > 0 ? 0m : null);
+            var expense = x.Expenses.HasValue || crew.Total > 0 ? (x.Expenses ?? 0m) + crew.Total : (decimal?)null;
+            return new { Row = x, Freight = freight, Expense = expense, Profit = freight - expense, Crew = crew };
+        });
+        if (crewVehicles.Length > 0)
+        {
+            var byProfit = adjusted.OrderBy(x => !x.Profit.HasValue);
+            adjusted = (request.HighestFirst ? byProfit.ThenByDescending(x => x.Profit) : byProfit.ThenBy(x => x.Profit))
+                .ThenBy(x => x.Row.VehicleNumber).ThenBy(x => x.Row.Id);
+        }
+        var metrics = adjusted.Take(limit).ToList();
 
         var categories = new Dictionary<Guid, IReadOnlyList<TripCostCategory>>();
         if (request.IncludeProfit && metrics.Count > 0)
         {
-            var ids = metrics.Select(x => x.Id).ToArray();
+            var ids = metrics.Select(x => x.Row.Id).ToArray();
             var expenses = await (from trip in trips
                                   where ids.Contains(trip.VehicleId)
                                   join expense in db.TripExpenses on trip.Id equals expense.TripId
@@ -124,15 +151,21 @@ internal sealed class VehicleTripComparison(FleetDbContext db, FleetCalendar cal
         }
 
         await transaction.CommitAsync(ct);
-        var result = metrics.Select(x => new VehicleTripMetric(x.Id, x.VehicleNumber, x.RegistrationNumber,
-            x.TripCount, request.IncludeProfit ? x.Freight : null, request.IncludeProfit ? x.Expenses : null,
-            request.IncludeProfit ? x.Profit : null,
-            request.IncludeProfit && x.Freight > 0 ? x.Profit / x.Freight * 100 : null,
-            request.IncludeFuel ? x.FuelCount : 0, request.IncludeFuel ? x.FuelCost : null,
-            request.IncludeFuel ? x.Distance : null,
-            request.IncludeFuel && x.Distance > 0 ? x.FuelCost / x.Distance : null,
-            categories.GetValueOrDefault(x.Id) ?? [])).ToList();
-        return new(request.Period, "Completed trips by fleet-local booking date", "INR",
-            request.IncludeProfit, request.IncludeFuel, result);
+        var result = metrics.Select(metric =>
+        {
+            var x = metric.Row;
+            return new VehicleTripMetric(x.Id, x.VehicleNumber, x.RegistrationNumber,
+                x.TripCount, request.IncludeProfit ? metric.Freight : null, request.IncludeProfit ? metric.Expense : null,
+                request.IncludeProfit ? metric.Profit : null,
+                request.IncludeProfit && metric.Freight > 0 ? metric.Profit / metric.Freight * 100 : null,
+                request.IncludeFuel ? x.FuelCount : 0, request.IncludeFuel ? x.FuelCost : null,
+                request.IncludeFuel ? x.Distance : null, request.IncludeFuel && x.Distance > 0 ? x.FuelCost / x.Distance : null,
+                categories.GetValueOrDefault(x.Id) ?? [], request.IncludeProfit ? metric.Crew.Daily : null,
+                request.IncludeProfit ? metric.Crew.Monthly : null);
+        }).ToList();
+        var dateBasis = request.IncludeProfit
+            ? "Trips by fleet-local booking date, daily and monthly crew pay by duty or assignment date"
+            : "Completed trips by fleet-local booking date";
+        return new(request.Period, dateBasis, "INR", request.IncludeProfit, request.IncludeFuel, result);
     }
 }

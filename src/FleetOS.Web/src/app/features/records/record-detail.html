@@ -79,6 +79,7 @@
       </dl>
     </section>
     @if (resource.key === 'vehicles') {
+      <app-vehicle-crew [vehicleId]="row.id" />
       <app-vehicle-maintenance [vehicleId]="row.id" />
     }
     @if (resource.key === 'trips') {
@@ -133,6 +134,7 @@
     @if (action === 'delete') {
       <app-modal
         [title]="'Delete ' + resource.singular.toLowerCase()"
+        [compact]="true"
         [busy]="busy()"
         (dismissed)="close()"
       >
@@ -165,7 +167,7 @@
         </div>
       </app-modal>
     } @else {
-      <app-modal [title]="action.label" [busy]="busy()" [fullScreenOnMobile]="true" (dismissed)="close()">
+      <app-modal [title]="action.label" [busy]="busy()" (dismissed)="close()">
         <app-record-form
           [fields]="actionFields()"
           [record]="row"

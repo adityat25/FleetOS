@@ -32,6 +32,13 @@ export const resourceGroups = [
         endpoint: 'driverassignments',
       },
       {
+        key: 'crew-members',
+        title: 'Crew Members',
+        singular: 'Crew member',
+        description: 'Manage conductors, cleaners, and their pay rates.',
+        permission: operations,
+      },
+      {
         key: 'odometers',
         title: 'Odometer readings',
         singular: 'Odometer reading',
@@ -198,6 +205,13 @@ export const resourceLinks = resourceGroups.flatMap((group) =>
     group: group.key,
   })),
 );
+export const vehicleCrewLink = {
+  group: 'fleet',
+  key: 'vehicle-crew',
+  title: 'Vehicle Crew',
+  permission: operations,
+} as const;
+export const sidebarLinks = [...resourceLinks, vehicleCrewLink];
 export const operationsOrBilling: AccessRule = {
   anyPermission: [permission.read, permission.billing],
 };

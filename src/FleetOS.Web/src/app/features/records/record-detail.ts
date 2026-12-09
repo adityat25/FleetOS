@@ -28,10 +28,12 @@ import type { RecordAction, RecordResource } from './models/record-catalog.model
 import type { RecordPayload } from './models/record-form.model';
 import { RecordForm } from './record-form';
 import { RecordTable } from './record-table';
+import { VehicleCrew } from './vehicle-crew';
 
 @Component({
   selector: 'app-record-detail',
   imports: [
+    VehicleCrew,
     VehicleMaintenance,
     TripBillingSummary,
     Badge,

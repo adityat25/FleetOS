@@ -1,9 +1,15 @@
 import { inject } from '@angular/core';
-import { CanDeactivateFn, RedirectFunction, Router, Routes } from '@angular/router';
+import { CanDeactivateFn, RedirectFunction, Route, Router, Routes } from '@angular/router';
 import { map } from 'rxjs';
 import { Authorization, permission, requireAccess, requireSession } from './core/access';
 import type { ResourceLink } from './core/models/navigation.model';
-import { adminAccess, copilotAccess, resourceGroups, resourceLinks } from './core/navigation';
+import {
+  adminAccess,
+  copilotAccess,
+  resourceGroups,
+  resourceLinks,
+  vehicleCrewLink,
+} from './core/navigation';
 import { SessionService } from './core/session';
 import type { RecordEditor } from './features/records/record-editor';
 import { reportLinks } from './features/reports/report-links';
@@ -38,13 +44,27 @@ function firstAllowed(
   };
 }
 
+const vehicleCrewRoute: Route = {
+  path: vehicleCrewLink.key,
+  title: vehicleCrewLink.title + ' | FleetOS',
+  data: {
+    group: vehicleCrewLink.group,
+    crumb: vehicleCrewLink.title,
+    access: { anyPermission: [vehicleCrewLink.permission] },
+  },
+  canActivate: [requireAccess],
+  loadComponent: () =>
+    import('./features/records/vehicle-crew-page').then((module) => module.VehicleCrewPage),
+};
+
 const resourceRoutes: Routes = resourceGroups.map((group) => ({
   path: group.key,
   children: [
     { path: '', pathMatch: 'full', redirectTo: firstAllowed(group.resources, group.key) },
+    ...(group.key === vehicleCrewLink.group ? [vehicleCrewRoute] : []),
     ...resourceLinks
       .filter((resource) => resource.group === group.key)
-      .flatMap((resource) => {
+      .flatMap<Route>((resource) => {
         const readAccess = { anyPermission: [resource.permission] };
         const writeAccess = {
           anyPermission: [
@@ -52,6 +72,16 @@ const resourceRoutes: Routes = resourceGroups.map((group) => ({
           ],
         };
         const data = { resource, group: group.key, access: readAccess };
+        if (resource.key === 'crew-members') {
+          return [{
+            path: resource.key,
+            title: resource.title + ' | FleetOS',
+            data,
+            canActivate: [requireAccess],
+            loadComponent: () =>
+              import('./features/records/crew-members').then((module) => module.CrewMembers),
+          }];
+        }
         return [
           {
             path: resource.key,

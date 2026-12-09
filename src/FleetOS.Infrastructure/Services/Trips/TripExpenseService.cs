@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Constants;
 using FleetOS.Application.Features.Trips.DTOs;
@@ -37,6 +37,9 @@ public sealed class TripExpenseService
             CreateTripExpenseRequest request,
             CancellationToken cancellationToken)
     {
+        if (request.ExpenseType == TripExpenseTypeEnum.CrewPay)
+            return Result<TripExpenseDto>.Failure("Crew pay is recorded when a trip is completed.");
+
         var trip =
             await _trips.GetByIdAsync(request.TripId, cancellationToken);
 
@@ -180,6 +183,9 @@ public sealed class TripExpenseService
                     EntityNames.TripExpense));
         }
 
+        if (expense.ExpenseType == TripExpenseTypeEnum.CrewPay || request.ExpenseType == TripExpenseTypeEnum.CrewPay)
+            return Result.Failure("Crew pay entries come from the trip's recorded crew.");
+
         expense.Update(
             request.ExpenseType,
             request.ExpenseDate,
@@ -208,6 +214,9 @@ public sealed class TripExpenseService
                 MessageHelper.NotFound(
                     EntityNames.TripExpense));
         }
+
+        if (expense.ExpenseType == TripExpenseTypeEnum.CrewPay)
+            return Result.Failure("Crew pay entries come from the trip's recorded crew.");
 
         expense.SoftDelete();
 

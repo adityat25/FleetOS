@@ -8,7 +8,7 @@ public sealed record TripCostCategory(TripExpenseTypeEnum Category, decimal Amou
 public sealed record VehicleTripMetric(Guid VehicleId, string VehicleNumber, string? RegistrationNumber,
     int TripCount, decimal? Freight, decimal? Expenses, decimal? Profit, decimal? MarginPercent,
     int FuelTripCount, decimal? MatchedFuelCost, decimal? MatchedDistanceKm, decimal? FuelCostPerKm,
-    IReadOnlyList<TripCostCategory> ExpenseCategories);
+    IReadOnlyList<TripCostCategory> ExpenseCategories, decimal? DailyCrewPay = null, decimal? MonthlyCrewPay = null);
 
 public sealed record VehicleTripComparisonDto(BookingPeriod Period, string DateBasis, string Currency,
     bool IncludesProfit, bool IncludesFuel, IReadOnlyList<VehicleTripMetric> Vehicles);

@@ -3,6 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { finalize, of, switchMap } from 'rxjs';
 import { Api, readError } from '../../core/api';
 import { Authorization, permission } from '../../core/access';
@@ -14,123 +17,76 @@ import { MaintenanceThresholds } from './maintenance-thresholds';
 
 @Component({
   selector: 'app-vehicle-maintenance',
-  imports: [DecimalPipe, FormsModule, Loading, MaintenanceThresholds, MatButtonModule, State],
+  imports: [
+    DecimalPipe,
+    FormsModule,
+    Loading,
+    MaintenanceThresholds,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    State,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <section class="card card-padding stack" aria-labelledby="vehicle-maintenance-title">
-      <h2 id="vehicle-maintenance-title">Maintenance schedule</h2>
-      @let configuration = config();
-      @if (configuration && configuration.state === 'ready') {
-        @let saved = configuration.data;
-        @if (saved.template; as template) {
-          <p>{{ template.manufacturer }} {{ template.model }} · Version {{ template.version }}@if (!template.isActive) { · Inactive }</p>
-          <p>Source {{ template.sourceReference }}</p>
-        } @else {
-          <p>No template assigned.</p>
-        }
-        @if (canWrite()) {
-          @if (saved.matches.length || saved.template) {
-            <form class="cluster" (ngSubmit)="assign(saved)">
-              <label>
-                Maintenance template
-                <select name="template" [ngModel]="chosenTemplate() ?? saved.template?.id ?? ''"
-                  (ngModelChange)="chosenTemplate.set($event)" [disabled]="busy()">
-                  <option value="">No template</option>
-                  @if (saved.template && !saved.template.isActive) {
-                    <option [value]="saved.template.id">Current inactive template · v{{ saved.template.version }}</option>
-                  }
-                  @for (template of saved.matches; track template.id) {
-                    <option [value]="template.id">
-                      {{ template.manufacturer }} {{ template.model }} · v{{ template.version }} ·
-                      {{ template.engineVariant || 'Any engine' }} · {{ template.operatingProfile || 'Any duty profile' }} ·
-                      {{ template.modelYearFrom ?? 'Any year' }}–{{ template.modelYearTo ?? 'Any year' }} · {{ template.sourceReference }}
-                    </option>
-                  }
-                </select>
-              </label>
-              <button mat-stroked-button type="submit" [disabled]="busy() || chosenTemplate() === null">Confirm assignment</button>
-            </form>
-          } @else {
-            <p>No published templates match this vehicle’s make, model, and applicability.</p>
-          }
-        }
-        @if (intervals().length) {
-          <div class="stack">
-            <h3>Effective intervals</h3>
-            <dl class="detail-grid">
-              @for (row of intervals(); track row.serviceType) {
-                <div>
-                  <dt>{{ label(row.serviceType) }}</dt>
-                  @if (row.km !== null) {
-                    <dd>{{ row.km | number }} km · {{ row.kmSource }}</dd>
-                  }
-                  @if (row.months !== null) {
-                    <dd>{{ row.months }} months · {{ row.monthsSource }}</dd>
-                  }
-                  @if (row.reason) {
-                    <dd>{{ row.reason }}</dd>
-                  }
-                </div>
-              }
-            </dl>
-          </div>
-        }
-        @if (canWrite()) {
-          <form class="stack" (ngSubmit)="saveOverride(saved)">
-            <h3>Vehicle interval override</h3>
-            <div class="cluster">
-              <label>Service
-                <select name="service" [ngModel]="service()" (ngModelChange)="selectService($event, saved)" required>
-                  <option [ngValue]="null">Choose a service</option>
-                  @for (type of serviceTypes; track type.value) { <option [ngValue]="type.value">{{ type.label }}</option> }
-                </select>
-              </label>
-              <label>Kilometres
-                <input type="number" name="km" min="1" step="1" [(ngModel)]="km" placeholder="Inherit" />
-              </label>
-              <label>Months
-                <input type="number" name="months" min="1" step="1" [(ngModel)]="months" placeholder="Inherit" />
-              </label>
-              <label>Reason
-                <input name="reason" maxlength="500" [(ngModel)]="reason" [required]="km !== null || months !== null" />
-              </label>
-            </div>
-            <div class="form-actions">
-              <button mat-stroked-button type="submit" [disabled]="busy() || service() === null || (km === null && months === null)">
-                Save override
-              </button>
-              @if (hasOverride(saved)) {
-                <button mat-stroked-button type="button" [disabled]="busy()" (click)="removeOverride(saved)">Remove override</button>
-              }
-            </div>
-          </form>
-        }
-      } @else if (configuration && configuration.state === 'error') {
-        <app-state kind="error" title="Maintenance configuration unavailable" [message]="configuration.error" [retryable]="true" (retry)="reload()" />
-      } @else {
-        <app-loading label="Loading maintenance configuration" />
-      }
-      @if (error()) {
-        <p class="alert alert-error" role="alert">{{ error() }}</p>
+  templateUrl: './vehicle-maintenance.html',
+  styles: `
+    .maintenance-card {
+      container-type: inline-size;
+    }
+
+    .template-summary {
+      display: grid;
+      gap: var(--space-1);
+    }
+
+    .maintenance-section {
+      padding-block-start: var(--space-4);
+      border-block-start: 1px solid var(--color-border);
+    }
+
+    .template-assignment,
+    .override-fields {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+      gap: var(--space-4);
+    }
+
+    .template-assignment button {
+      justify-self: end;
+    }
+
+    mat-form-field {
+      min-inline-size: 0;
+    }
+
+    @container (min-width: 28rem) {
+      .template-assignment {
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
       }
 
-      @if (canReadStatus()) {
-        <h3>Service due thresholds</h3>
-        @let due = status();
-        @if (due && due.state === 'ready') {
-          @if (due.data.status === 'Stale') {
-            <p role="status">Maintenance inputs changed. A recalculation is pending.</p>
-          } @else if (due.data.status === 'No schedule') {
-            <p>No recurring maintenance intervals or workshop targets are recorded.</p>
-          }
-          <app-maintenance-thresholds [services]="due.data.services" />
-        } @else if (due && due.state === 'error') {
-          <app-state kind="error" title="Maintenance status unavailable" [message]="due.error" [retryable]="true" (retry)="reload()" />
-        } @else {
-          <app-loading label="Loading service due thresholds" />
-        }
+      .override-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-    </section>
+
+      .override-service,
+      .override-reason {
+        grid-column: 1 / -1;
+      }
+    }
+
+    @container (min-width: 55rem) {
+      .override-fields {
+        grid-template-columns: minmax(0, 1.2fr) repeat(2, minmax(0, 0.75fr)) minmax(0, 1.6fr);
+      }
+
+      .override-service,
+      .override-reason {
+        grid-column: auto;
+      }
+    }
   `,
 })
 export class VehicleMaintenance {
@@ -200,8 +156,11 @@ export class VehicleMaintenance {
   }
 
   protected saveOverride(config: MaintenanceConfiguration): void {
-    this.save('overrides/' + this.service(), {
-      revision: config.revision, intervalKm: this.km, intervalMonths: this.months, reason: this.reason,
+    const service = this.service();
+    const reason = this.reason.trim();
+    if (service === null || (this.km === null && this.months === null) || !reason) return;
+    this.save('overrides/' + service, {
+      revision: config.revision, intervalKm: this.km, intervalMonths: this.months, reason,
     }, 'Override saved.');
   }
 

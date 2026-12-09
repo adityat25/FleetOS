@@ -183,6 +183,176 @@ public sealed class FleetVehicleTests
         }
     }
 
+    [Fact]
+    public async Task VehicleCrewKeepsDriverAndSupportAssignmentsWithTheirHistory()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = testHost.CreateHttpsClient();
+            const string email = "crewadmin@example.test";
+            var password = $"Fleet!{Guid.NewGuid():N}7a";
+            await using (var scope = testHost.Services.CreateAsyncScope())
+            {
+                var bootstrap = await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
+                    .BootstrapAdminAsync(email, password, CancellationToken.None);
+                Assert.True(bootstrap.Succeeded);
+            }
+            await LoginAsync(client, email, password);
+
+            var busId = await CreateVehicleAsync(client, "BUS-CREW", 5, 1);
+            var truckId = (await PostDataAsync(client, "/api/vehicles", new
+            {
+                vehicleNumber = "CREW-TRUCK", vehicleType = 1, ownershipType = 1, registrationNumber = "CREW-REG",
+                manufacturer = "Fleet Maker", model = "Fleet Model", manufacturingYear = 2024, fuelType = 1, capacityTon = 10
+            })).GetGuid();
+            var driverId = await CreateDriverAsync(client, "D-CREW");
+            var driverAssignmentId = (await PostDataAsync(client, "/api/driverassignments",
+                new { driverId, vehicleId = busId, assignedDate = DateTime.UtcNow })).GetGuid();
+
+            var rosterPath = $"/api/vehicles/{busId}/crew";
+            var initialRoster = await ReadJsonAsync(await client.GetAsync(rosterPath));
+            var today = initialRoster.GetProperty("today").GetString()!;
+            var assignedOn = DateOnly.ParseExact(today, "yyyy-MM-dd").AddDays(-2);
+            var conductorAssignmentId = (await PostDataAsync(client, rosterPath,
+                new { newMemberName = "Bus Conductor", role = 2, assignedOn })).GetGuid();
+            var cleanerAssignmentId = (await PostDataAsync(client, rosterPath,
+                new { newMemberName = "Bus Cleaner", role = 3, assignedOn })).GetGuid();
+
+            var roster = await ReadJsonAsync(await client.GetAsync(rosterPath));
+            var crew = roster.GetProperty("assignments").EnumerateArray().ToArray();
+            Assert.Equal(3, crew.Length);
+            Assert.Contains(crew, row => row.GetProperty("id").GetGuid() == driverAssignmentId && row.GetProperty("role").GetInt32() == 1);
+            Assert.Contains(crew, row => row.GetProperty("id").GetGuid() == conductorAssignmentId && row.GetProperty("role").GetInt32() == 2);
+            Assert.Contains(crew, row => row.GetProperty("id").GetGuid() == cleanerAssignmentId && row.GetProperty("role").GetInt32() == 3);
+
+            var releasePath = $"{rosterPath}/{cleanerAssignmentId}/release";
+            using (var invalid = await SendAsync(client, HttpMethod.Put, releasePath, new { releasedOn = assignedOn.AddDays(-1) }))
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+            using (var release = await SendAsync(client, HttpMethod.Put, releasePath, new { releasedOn = today }))
+                Assert.Equal(HttpStatusCode.OK, release.StatusCode);
+
+            var truckPath = $"/api/vehicles/{truckId}/crew";
+            var truckRoster = await ReadJsonAsync(await client.GetAsync(truckPath));
+            var available = Assert.Single(truckRoster.GetProperty("availableMembers").EnumerateArray());
+            var crewMemberId = available.GetProperty("id").GetGuid();
+            Assert.Equal("Bus Cleaner", available.GetProperty("name").GetString());
+            using (var overlap = await SendAsync(client, HttpMethod.Post, truckPath, new { crewMemberId, role = 3, assignedOn }))
+                Assert.Equal(HttpStatusCode.BadRequest, overlap.StatusCode);
+
+            await PostDataAsync(client, truckPath, new { crewMemberId, role = 3, assignedOn = today });
+            using (var duplicate = await SendAsync(client, HttpMethod.Post, rosterPath, new { crewMemberId, role = 3, assignedOn = today }))
+                Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+            roster = await ReadJsonAsync(await client.GetAsync(rosterPath));
+            var history = roster.GetProperty("assignments").EnumerateArray().Single(row => row.GetProperty("id").GetGuid() == cleanerAssignmentId);
+            Assert.Equal(today, history.GetProperty("releasedOn").GetString());
+            truckRoster = await ReadJsonAsync(await client.GetAsync(truckPath));
+            var truckCleaner = Assert.Single(truckRoster.GetProperty("assignments").EnumerateArray());
+            Assert.Equal("Bus Cleaner", truckCleaner.GetProperty("name").GetString());
+            Assert.Equal(JsonValueKind.Null, truckCleaner.GetProperty("releasedOn").ValueKind);
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task CrewPayUsesDutyAndAssignmentDatesForVehicleTotalsAndChargesTheActualTripCrew()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = testHost.CreateHttpsClient();
+            const string email = "crewpay@example.test";
+            var password = $"Fleet!{Guid.NewGuid():N}7a";
+            await using (var scope = testHost.Services.CreateAsyncScope())
+            {
+                var result = await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
+                    .BootstrapAdminAsync(email, password, CancellationToken.None);
+                Assert.True(result.Succeeded);
+            }
+            await LoginAsync(client, email, password);
+
+            var utcToday = DateTime.UtcNow;
+            var month = new DateOnly(utcToday.Year, utcToday.Month, 1).AddMonths(-1);
+            var until = month.AddMonths(1);
+            var changeVehicleOn = month.AddDays(10);
+            var busId = await CreateVehicleAsync(client, "BUS-PAY", 5, 1);
+            var vanId = await CreateVehicleAsync(client, "VAN-PAY", 2, 1);
+            var busCrew = $"/api/vehicles/{busId}/crew";
+            var vanCrew = $"/api/vehicles/{vanId}/crew";
+            var daily = await AddCrewMemberAsync("Daily Cleaner", 3, 1, 500);
+            var perTrip = await AddCrewMemberAsync("Trip Conductor", 2, 2, 350);
+            var monthlyPay = (until.DayNumber - month.DayNumber) * 100m;
+            var monthly = await AddCrewMemberAsync("Monthly Cleaner", 3, 3, monthlyPay);
+
+            var directory = await GetDataAsync(client, "/api/crew-members?search=Trip");
+            var profile = Assert.Single(directory.GetProperty("items").EnumerateArray());
+            Assert.Equal(perTrip, profile.GetProperty("id").GetGuid());
+            Assert.Equal(2, profile.GetProperty("defaultRole").GetInt32());
+            Assert.Equal(350m, profile.GetProperty("currentRate").GetProperty("amount").GetDecimal());
+
+            var dailyAssignment = (await PostDataAsync(client, busCrew, new { crewMemberId = daily, role = 3, assignedOn = month })).GetGuid();
+            var monthlyAssignment = (await PostDataAsync(client, busCrew, new { crewMemberId = monthly, role = 3, assignedOn = month })).GetGuid();
+            using (var release = await SendAsync(client, HttpMethod.Put, $"{busCrew}/{monthlyAssignment}/release",
+                new { releasedOn = changeVehicleOn }))
+                Assert.Equal(HttpStatusCode.OK, release.StatusCode);
+            await PostDataAsync(client, vanCrew, new { crewMemberId = monthly, role = 3, assignedOn = changeVehicleOn });
+
+            var dutyOn = month.AddDays(1);
+            await PostSuccessAsync(client, $"{busCrew}/{dailyAssignment}/duty", new { dutyOn });
+            using (var duplicate = await SendAsync(client, HttpMethod.Post, $"{busCrew}/{dailyAssignment}/duty", new { dutyOn }))
+                Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+
+            var driverId = await CreateDriverAsync(client, "D-PAY");
+            var customerId = (await PostDataAsync(client, "/api/customers", new
+            {
+                customerCode = "C-PAY", customerName = "Crew pay customer", customerType = 2
+            })).GetGuid();
+            var start = month.AddDays(3).ToDateTime(new TimeOnly(8, 0), DateTimeKind.Utc);
+            var tripId = (await PostDataAsync(client, "/api/trips", new
+            {
+                customerId, vehicleId = busId, driverId, sourceLocation = "Origin", destinationLocation = "Destination",
+                bookingDate = start, freightAmount = 2000, tripType = 1
+            })).GetProperty("id").GetGuid();
+            await PostSuccessAsync(client, $"/api/trips/{tripId}/start", new { actualStartDate = start, crewMemberIds = new[] { perTrip } });
+            await PostSuccessAsync(client, $"/api/trips/{tripId}/complete", new
+            {
+                actualEndDate = start.AddHours(1), actualDistanceKm = 35, actualTravelHours = 1, actualTollAmount = 0
+            });
+            var trip = await GetDataAsync(client, $"/api/trips/{tripId}");
+            Assert.Equal("Trip Conductor", Assert.Single(trip.GetProperty("crew").EnumerateArray()).GetProperty("name").GetString());
+            Assert.Equal(350m, trip.GetProperty("totalExpense").GetDecimal());
+            Assert.Equal(1650m, trip.GetProperty("netProfit").GetDecimal());
+
+            var comparison = await ReadJsonAsync(await client.GetAsync(
+                $"/api/analytics/vehicle-trip-comparison?from={month:yyyy-MM-dd}&until={until:yyyy-MM-dd}"));
+            var rows = comparison.GetProperty("vehicles").EnumerateArray().ToDictionary(x => x.GetProperty("vehicleId").GetGuid());
+            Assert.Equal(500m, rows[busId].GetProperty("dailyCrewPay").GetDecimal());
+            Assert.Equal(1000m, rows[busId].GetProperty("monthlyCrewPay").GetDecimal());
+            Assert.Equal(150m, rows[busId].GetProperty("profit").GetDecimal());
+            Assert.Equal(0, rows[vanId].GetProperty("tripCount").GetInt32());
+            Assert.Equal(-(monthlyPay - 1000m), rows[vanId].GetProperty("profit").GetDecimal());
+
+            var monthlyProfit = await GetDataAsync(client, "/api/dashboard/monthly-profit");
+            var fleetMonth = monthlyProfit.EnumerateArray().Single(x =>
+                x.GetProperty("year").GetInt32() == month.Year && x.GetProperty("month").GetInt32() == month.Month);
+            Assert.Equal(350m + 500m + monthlyPay, fleetMonth.GetProperty("expense").GetDecimal());
+
+            async Task<Guid> AddCrewMemberAsync(string name, int defaultRole, int payBasis, decimal amount) =>
+                (await PostDataAsync(client, "/api/crew-members", new
+                {
+                    name, defaultRole, rate = new { payBasis, amount, effectiveFrom = month }
+                })).GetGuid();
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
     private static async Task<Guid> CreateVehicleAsync(HttpClient client, string vehicleNumber, int vehicleType, int? fuelType) =>
         (await PostDataAsync(client, "/api/vehicles", new
         {

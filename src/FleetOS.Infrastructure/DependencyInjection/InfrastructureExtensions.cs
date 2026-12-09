@@ -62,6 +62,8 @@ public static class InfrastructureExtensions
         services.AddScoped<IVehicleService, VehicleService>();
         services.AddSingleton<FleetCalendar>();
         services.AddScoped<IMaintenanceScheduleService, MaintenanceScheduleService>();
+        services.AddScoped<IVehicleCrewService, VehicleCrewService>();
+        services.AddScoped<IVehicleCrewDirectory, VehicleCrewDirectory>();
         services.AddScoped<IVehicleDocumentService, VehicleDocumentService>();
         services.AddScoped<IVehicleLoanService, VehicleLoanService>();
         services.AddScoped<IVehicleOdometerService, VehicleOdometerService>();

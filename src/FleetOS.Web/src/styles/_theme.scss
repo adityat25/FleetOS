@@ -116,6 +116,26 @@ html {
     headline-padding: 0,
     content-padding: var(--space-5),
   ));
+
+  .mat-mdc-dialog-surface {
+    overflow: hidden;
+  }
+
+  .modal-header {
+    flex-shrink: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .modal-header button {
+    flex-shrink: 0;
+  }
+
+  .mat-mdc-dialog-content {
+    min-block-size: 0;
+    max-block-size: none;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
 }
 
 .fleet-overlay-backdrop {
@@ -123,35 +143,37 @@ html {
 }
 
 @media (max-width: breakpoints.$mobile) {
-  .cdk-overlay-pane.fleet-dialog-form {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh;
-    max-height: 100dvh !important;
-    @include mat.dialog-overrides((container-shape: 0));
+  .fleet-dialog-panel {
+    @include mat.dialog-overrides((content-padding: var(--space-4)));
+
+    .modal-header {
+      padding-inline: var(--space-4);
+    }
   }
-  .fleet-dialog-form .modal-header {
-    padding-block-start: max(var(--space-4), env(safe-area-inset-top));
-    padding-left: max(var(--space-4), env(safe-area-inset-left));
-    padding-right: max(var(--space-4), env(safe-area-inset-right));
-  }
-  .fleet-dialog-form mat-dialog-content.modal-body {
-    min-block-size: 0;
-    max-block-size: none;
-  }
-  .fleet-dialog-form {
-    @include mat.dialog-overrides((
-      content-padding:
-        var(--space-4)
-        max(var(--space-4), env(safe-area-inset-right))
-        max(var(--space-4), env(safe-area-inset-bottom))
-        max(var(--space-4), env(safe-area-inset-left)),
-    ));
+
+  body:has(.mobile-shortcuts) .fleet-snackbar {
+    --toast-bottom-offset: calc(var(--control-height) + 2 * var(--space-1) + 1px);
   }
 }
 
-.cdk-global-overlay-wrapper > .cdk-overlay-pane:has(> .fleet-snackbar) {
-  align-self: center;
+.cdk-overlay-pane.mat-mdc-snack-bar-handset:has(> .fleet-snackbar) {
+  flex: 0 1 auto;
+}
+
+.cdk-overlay-pane > .mat-mdc-snack-bar-container.fleet-snackbar {
+  --toast-edge: var(--space-4);
+  --toast-right: max(var(--toast-edge), env(safe-area-inset-right, 0px));
+  --toast-left: max(var(--toast-edge), env(safe-area-inset-left, 0px));
+  inline-size: fit-content;
+  min-inline-size: 0;
+  max-inline-size: min(25rem, calc(100vw - var(--toast-right) - var(--toast-left)));
+  margin: 0;
+  margin-right: var(--toast-right);
+  margin-bottom: calc(var(--toast-edge) + env(safe-area-inset-bottom, 0px) + var(--toast-bottom-offset, 0px));
+
+  .mat-mdc-snack-bar-label {
+    overflow-wrap: anywhere;
+  }
 }
 
 .fleet-snackbar {

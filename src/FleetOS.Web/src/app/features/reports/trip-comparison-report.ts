@@ -15,7 +15,7 @@ import type { TripComparison } from './trip-comparison.models';
   imports: [FormsModule, Loading, MatButtonModule, PageHeader, RouterLink, State, TripComparisonResults],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header title="Vehicle trip comparison" description="Recorded trip profit and matched fuel cost per kilometre." >
+    <app-page-header title="Vehicle trip comparison" description="Vehicle profit, recorded crew costs, and matched fuel cost per kilometre.">
       <a mat-stroked-button routerLink="/reports">All reports</a>
     </app-page-header>
     <section class="card card-padding stack">

@@ -1,0 +1,112 @@
+<app-page-header title="Crew Members">
+  @if (canWrite()) {
+    <button mat-flat-button type="button" (click)="open({ kind: 'add' })">Add crew member</button>
+  }
+</app-page-header>
+<section class="card card-padding stack" aria-label="Crew directory">
+  <form class="cluster" (ngSubmit)="goTo()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Search by name</mat-label>
+      <input matInput type="search" name="search" maxlength="150" [(ngModel)]="search" />
+    </mat-form-field>
+    <button mat-stroked-button type="submit">Search</button>
+  </form>
+  @let directory = state();
+  @if (directory && directory.state === 'ready') {
+    @let page = directory.data;
+    @if (page.items.length) {
+      <div class="crew-member-table">
+        <table class="data-table" aria-label="Crew members">
+          <thead>
+            <tr>
+              <th scope="col">Name</th>
+              <th scope="col">Default role</th>
+              @if (canReadCosts()) { <th scope="col">Current pay</th> }
+              @if (canReadCosts() || canWrite()) { <th scope="col">Actions</th> }
+            </tr>
+          </thead>
+          <tbody>
+            @for (member of page.items; track member.id) {
+              <tr>
+                <th scope="row">{{ member.name }}</th>
+                <td>{{ roleLabel(member.defaultRole) }}</td>
+                @if (canReadCosts()) {
+                  <td>
+                    @if (member.currentRate; as rate) {
+                      {{ rate.amount | currency: 'INR' }} · {{ payLabel(rate.payBasis) }}
+                    } @else {
+                      <span class="muted">No effective rate</span>
+                    }
+                  </td>
+                }
+                @if (canReadCosts() || canWrite()) {
+                  <td>
+                    <div class="cluster">
+                      @if (canWrite()) {
+                        <button mat-button type="button" (click)="open({ kind: 'edit', member })">Edit profile</button>
+                        <button mat-button type="button" (click)="open({ kind: 'rate', member })">Add pay rate</button>
+                      }
+                      @if (canReadCosts()) {
+                        <button mat-button type="button" (click)="open({ kind: 'history', member })">Pay history</button>
+                      }
+                    </div>
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <app-state title="No crew members found" />
+    }
+    @if (page.totalPages > 1) {
+      <div class="cluster" aria-label="Crew directory pagination">
+        <button mat-stroked-button type="button" [disabled]="page.pageNumber === 1" (click)="goTo(page.pageNumber - 1)">Previous</button>
+        <span>Page {{ page.pageNumber }} of {{ page.totalPages }}</span>
+        <button mat-stroked-button type="button" [disabled]="page.pageNumber >= page.totalPages" (click)="goTo(page.pageNumber + 1)">Next</button>
+      </div>
+    }
+  } @else if (directory && directory.state === 'error') {
+    <app-state kind="error" title="Crew members unavailable" [message]="directory.error" [retryable]="true" (retry)="goTo()" />
+  } @else {
+    <app-loading label="Loading crew members" />
+  }
+</section>
+
+@if (editor(); as action) {
+  @if (action.kind === 'history') {
+    <app-modal [title]="action.member.name + ' · Pay history'" (dismissed)="close()">
+      @let rates = history();
+      @if (rates && rates.state === 'ready') {
+        <ul class="stack">
+          @for (rate of rates.data; track rate.id) {
+            <li>{{ rate.effectiveFrom | date: 'mediumDate' }} · {{ rate.amount | currency: 'INR' }} · {{ payLabel(rate.payBasis) }}</li>
+          } @empty {
+            <li class="muted">No pay rates recorded.</li>
+          }
+        </ul>
+      } @else if (rates && rates.state === 'error') {
+        <app-state kind="error" title="Pay history unavailable" [message]="rates.error" />
+      } @else {
+        <app-loading label="Loading pay history" />
+      }
+    </app-modal>
+  } @else {
+    <app-modal
+      [title]="action.kind === 'add' ? 'Add crew member' : action.kind === 'edit' ? 'Edit crew profile' : 'Add pay rate'"
+      [busy]="busy()"
+      (dismissed)="close()"
+    >
+      <app-record-form
+        [fields]="action.kind === 'add' ? addFields : action.kind === 'edit' ? profileFields : rateFields"
+        [record]="action.kind === 'edit' ? action.member : null"
+        [busy]="busy()"
+        [error]="error()"
+        (saved)="save($event)"
+        (cancelled)="close()"
+        formId="crew-profile"
+      />
+    </app-modal>
+  }
+}

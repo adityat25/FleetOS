@@ -16,6 +16,8 @@ export interface TripMetric {
   expenses: number | null;
   profit: number | null;
   marginPercent: number | null;
+  dailyCrewPay?: number | null;
+  monthlyCrewPay?: number | null;
   fuelTripCount: number;
   matchedFuelCost: number | null;
   matchedDistanceKm: number | null;

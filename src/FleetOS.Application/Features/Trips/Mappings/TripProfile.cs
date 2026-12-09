@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using FleetOS.Application.Features.Trips.DTOs;
 using FleetOS.Domain.Entities.Trips;
 
@@ -23,6 +23,7 @@ public sealed class TripProfile : Profile
                     s => s.Driver.DriverName));
 
         CreateMap<Trip, TripDetailDto>()
+            .ForMember(dto => dto.Crew, options => options.Ignore())
             .ForMember(dto => dto.VehicleUsesFuel, options => options.MapFrom(trip => trip.Vehicle.UsesFuel))
             .ForMember(
                 d => d.CustomerName,

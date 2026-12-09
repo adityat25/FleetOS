@@ -1,0 +1,179 @@
+<section class="card card-padding stack" aria-labelledby="vehicle-crew-title">
+  <h2 id="vehicle-crew-title">{{ title() }}</h2>
+  @let state = roster();
+  @if (state && state.state === 'ready') {
+    @let data = state.data;
+    @if (canWrite() && data.canAssign) {
+      <div class="cluster">
+        <button mat-flat-button type="button" (click)="openAssign()" [disabled]="!data.availableMembers.length">Assign crew member</button>
+        <a mat-stroked-button routerLink="/fleet/crew-members">Crew Members</a>
+        <a mat-stroked-button routerLink="/fleet/assignments">Manage drivers</a>
+      </div>
+    }
+    @if (active().length) {
+      <ul class="stack" aria-label="Current crew">
+        @for (assignment of active(); track assignment.id) {
+          <li class="cluster">
+            <strong>{{ assignment.name }}</strong>
+            <span>{{ roles[assignment.role] }}</span>
+            <span>Assigned {{ assignment.assignedOn | date: 'mediumDate' }}</span>
+            @if (canWrite()) {
+              @if (assignment.role === 1) {
+                <a mat-stroked-button [routerLink]="['/fleet/assignments', assignment.id]">Driver assignment</a>
+              } @else {
+                @if (assignment.canRecordDuty) {
+                  <button mat-stroked-button type="button" (click)="openDuty(assignment)">Record duty</button>
+                }
+                <button mat-stroked-button type="button" (click)="openRelease(assignment)"
+                  [attr.aria-label]="'Release ' + assignment.name">Release</button>
+              }
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>No current crew assignments.</p>
+    }
+    @if (history().length) {
+      <details>
+        <summary>Assignment history</summary>
+        <ul class="stack">
+          @for (assignment of history(); track assignment.id) {
+            <li class="cluster">
+              <strong>{{ assignment.name }}</strong>
+              · {{ roles[assignment.role] }}
+              · {{ assignment.assignedOn | date: 'mediumDate' }} to {{ assignment.releasedOn | date: 'mediumDate' }}
+              @if (canWrite() && assignment.canRecordDuty && assignment.releasedOn! > assignment.assignedOn) {
+                <button mat-stroked-button type="button" (click)="openDuty(assignment)">Record duty</button>
+              }
+            </li>
+          }
+        </ul>
+      </details>
+    }
+    @if (canWrite() && data.recentDuty.length) {
+      <details>
+        <summary>Recent duty days</summary>
+        <ul class="stack">
+          @for (duty of data.recentDuty; track duty.id) {
+            <li class="cluster">
+              <strong>{{ duty.name }}</strong>
+              <span>{{ duty.dutyOn | date: 'mediumDate' }}</span>
+              <span>{{ duty.amount | currency: 'INR' }}</span>
+              <button mat-stroked-button type="button" (click)="openRemoveDuty(duty)">Remove entry</button>
+            </li>
+          }
+        </ul>
+      </details>
+    }
+    @if (adding()) {
+      <app-modal title="Assign crew member" [busy]="busy()" (dismissed)="close()">
+        <form class="stack" #assignmentForm="ngForm" (ngSubmit)="assign()" novalidate>
+          <fieldset class="form-grid fieldset-reset" [attr.inert]="busy() ? '' : null">
+            <mat-form-field appearance="outline" floatLabel="always" subscriptSizing="dynamic">
+              <mat-label>Crew member</mat-label>
+              <mat-select name="crewMember" placeholder="Choose a name" [(ngModel)]="member" required>
+                @for (option of data.availableMembers; track option.id) {
+                  <mat-option [value]="option">{{ option.name }} · {{ roles[option.defaultRole] }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Assignment date</mat-label>
+              <input
+                matInput
+                name="assignedOn"
+                [(ngModel)]="assignedOn"
+                [matDatepicker]="assignmentCalendar"
+                [max]="today()"
+                placeholder="DD/MM/YYYY"
+                required
+              />
+              <mat-datepicker-toggle matIconSuffix [for]="assignmentCalendar" />
+              <mat-datepicker #assignmentCalendar [touchUi]="viewport.mobile()" />
+              <mat-error>Enter a valid date on or before today.</mat-error>
+            </mat-form-field>
+          </fieldset>
+          @if (error(); as message) {
+            <p class="alert alert-error" role="alert">{{ message }}</p>
+          }
+          <div class="form-actions crew-form-actions">
+            <button mat-stroked-button type="button" (click)="close()" [disabled]="busy()">Cancel</button>
+            <button mat-flat-button type="submit"
+              [disabled]="busy() || assignmentForm.invalid">Assign</button>
+          </div>
+        </form>
+      </app-modal>
+    }
+    @if (releasing(); as assignment) {
+      <app-modal [title]="'Release ' + assignment.name" [compact]="true" [busy]="busy()" (dismissed)="close()">
+        <form class="stack" #releaseForm="ngForm" (ngSubmit)="release(assignment)" novalidate>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Release date</mat-label>
+            <input
+              matInput
+              name="releasedOn"
+              [(ngModel)]="releasedOn"
+              [matDatepicker]="releaseCalendar"
+              [min]="releaseFrom()"
+              [max]="today()"
+              [disabled]="busy()"
+              placeholder="DD/MM/YYYY"
+              required
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="releaseCalendar" />
+            <mat-datepicker #releaseCalendar [touchUi]="viewport.mobile()" />
+            <mat-error>Enter a date from the assignment date through today.</mat-error>
+          </mat-form-field>
+          @if (error(); as message) {
+            <p class="alert alert-error" role="alert">{{ message }}</p>
+          }
+          <div class="form-actions crew-form-actions">
+            <button mat-stroked-button type="button" (click)="close()" [disabled]="busy()">Cancel</button>
+            <button mat-flat-button type="submit"
+              [disabled]="busy() || releaseForm.invalid">Release</button>
+          </div>
+        </form>
+      </app-modal>
+    }
+    @if (recordingDuty(); as assignment) {
+      <app-modal [title]="'Record duty · ' + assignment.name" [compact]="true" [busy]="busy()" (dismissed)="close()">
+        <form class="stack" #dutyForm="ngForm" (ngSubmit)="recordDuty(assignment)">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Duty date</mat-label>
+            <input matInput name="dutyOn" [(ngModel)]="dutyOn" [matDatepicker]="dutyCalendar"
+              [min]="dutyFrom()" [max]="dutyThrough()" [disabled]="busy()" placeholder="DD/MM/YYYY" required />
+            <mat-datepicker-toggle matIconSuffix [for]="dutyCalendar" />
+            <mat-datepicker #dutyCalendar [touchUi]="viewport.mobile()" />
+            <mat-error>Choose a day during this vehicle assignment.</mat-error>
+          </mat-form-field>
+          @if (error(); as message) {
+            <p class="alert alert-error" role="alert">{{ message }}</p>
+          }
+          <div class="form-actions crew-form-actions">
+            <button mat-stroked-button type="button" (click)="close()" [disabled]="busy()">Cancel</button>
+            <button mat-flat-button type="submit" [disabled]="busy() || dutyForm.invalid">Record duty</button>
+          </div>
+        </form>
+      </app-modal>
+    }
+    @if (removingDuty(); as duty) {
+      <app-modal title="Remove duty entry" [compact]="true" [busy]="busy()" (dismissed)="close()">
+        <div class="stack">
+          <p>Remove the duty entry for {{ duty.name }} on {{ duty.dutyOn | date: 'mediumDate' }}?</p>
+          @if (error(); as message) {
+            <p class="alert alert-error" role="alert">{{ message }}</p>
+          }
+          <div class="form-actions crew-form-actions">
+            <button mat-stroked-button type="button" (click)="close()" [disabled]="busy()">Cancel</button>
+            <button mat-flat-button class="material-danger" type="button" (click)="removeDuty(duty)" [disabled]="busy()">Remove entry</button>
+          </div>
+        </div>
+      </app-modal>
+    }
+  } @else if (state && state.state === 'error') {
+    <app-state kind="error" title="Unable to load vehicle crew" [message]="state.error" [retryable]="true" (retry)="reload()" />
+  } @else {
+    <app-loading label="Loading vehicle crew" />
+  }
+</section>

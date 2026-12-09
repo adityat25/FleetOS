@@ -93,7 +93,7 @@
 @if (dialog(); as open) {
   @switch (open.mode) {
     @case ('invite') {
-      <app-modal title="Invite staff" [busy]="busy()" [fullScreenOnMobile]="true" (dismissed)="close()">
+      <app-modal title="Invite staff" [busy]="busy()" (dismissed)="close()">
         <app-record-form
           [fields]="staffFields()"
           [error]="error()"
@@ -105,7 +105,7 @@
       </app-modal>
     }
     @case ('edit') {
-      <app-modal title="Edit staff access" [busy]="busy()" [fullScreenOnMobile]="true" (dismissed)="close()">
+      <app-modal title="Edit staff access" [busy]="busy()" (dismissed)="close()">
         <div class="stack">
           <p class="wrap muted">{{ open.row.email }}</p>
           <app-record-form
@@ -120,7 +120,7 @@
       </app-modal>
     }
     @case ('reset') {
-      <app-modal title="Issue password setup code" [busy]="busy()" (dismissed)="close()">
+      <app-modal title="Issue password setup code" [compact]="true" [busy]="busy()" (dismissed)="close()">
         <div class="stack">
           <p>
             Issue a one-time code for <strong class="wrap">{{ open.row.email }}</strong

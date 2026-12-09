@@ -22,6 +22,8 @@ import { column, recordPath, valueLabel } from '../../shared/records';
 import { Table } from '../../shared/table';
 import { Badge, Loading, Modal, Notifications, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
+import { VehicleMaintenance } from '../maintenance/vehicle-maintenance';
+import { TripBillingSummary } from '../reports/trip-billing-summary';
 import type { RecordAction, RecordResource } from './models/record-catalog.model';
 import type { RecordPayload } from './models/record-form.model';
 import { RecordForm } from './record-form';
@@ -30,6 +32,8 @@ import { RecordTable } from './record-table';
 @Component({
   selector: 'app-record-detail',
   imports: [
+    VehicleMaintenance,
+    TripBillingSummary,
     Badge,
     Loading,
     MatButtonModule,

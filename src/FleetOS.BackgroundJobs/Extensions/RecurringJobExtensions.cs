@@ -1,4 +1,4 @@
-﻿using FleetOS.BackgroundJobs.Jobs;
+using FleetOS.BackgroundJobs.Jobs;
 using Hangfire;
 
 namespace FleetOS.BackgroundJobs.Extensions;
@@ -29,6 +29,15 @@ public static class RecurringJobExtensions
                 "maintenance-prediction",
                 x => x.ExecuteAsync(),
                 Cron.Daily);
+
+        recurringJobManager.AddOrUpdate<VehicleServiceScheduleJob>(
+            "vehicle-service-schedule-daily",
+            job => job.ExecuteAsync(false, CancellationToken.None),
+            Cron.Daily);
+        recurringJobManager.AddOrUpdate<VehicleServiceScheduleJob>(
+            "vehicle-service-schedule-pending",
+            job => job.ExecuteAsync(true, CancellationToken.None),
+            Cron.Minutely);
 
         recurringJobManager.AddOrUpdate<
             ExpenseForecastJob>(

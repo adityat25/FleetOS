@@ -23,6 +23,7 @@ import { Authorization, permission } from '../../core/access';
 import { Api } from '../../core/api';
 import { load } from '../../core/load-state';
 import { resourceLinks } from '../../core/navigation';
+import { catalog } from './catalog';
 import type { DataRow } from '../../shared/models/records.model';
 import { valueLabel } from '../../shared/records';
 import { Loading, State } from '../../shared/ui';
@@ -223,12 +224,14 @@ export class ReferencePicker {
       ...(this.serverSearch() ? { search } : {}),
     };
     if (billing)
-      return this.api.get<LookupPage>('billing-lookups/' + billing, { pageNumber: page, search });
+      return this.api.get<LookupPage>('billing-lookups/' + billing, {
+        pageNumber: page, search, includeArchived: String(reference.includeArchived ?? false),
+      });
 
     return this.api.page<DataRow>(endpoint, page, 10, params).pipe(
       map((response) => ({
         items: response.items
-          .filter((row) => row['isActive'] !== false)
+          .filter((row) => !catalog[reference.resource].archivable || reference.includeArchived || row['isActive'] !== false)
           .map((row) => ({ id: row.id, label: valueLabel(row[reference.labelKey]) })),
         hasNext: response.pageNumber < response.totalPages,
       })),

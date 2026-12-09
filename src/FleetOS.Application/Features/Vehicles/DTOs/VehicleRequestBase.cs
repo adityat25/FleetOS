@@ -6,6 +6,10 @@ namespace FleetOS.Application.Features.Vehicles.DTOs;
 public abstract class VehicleRequestBase
 {
     public VehicleTypeEnum? VehicleType { get; set; }
+    [Range(1, 7)] public int? VehicleTypeId { get; set; }
+    [MaxLength(100)] public string? EngineVariant { get; set; }
+    [MaxLength(100)] public string? OperatingProfile { get; set; }
+    public bool UpdateMaintenanceApplicability { get; set; }
     public VehicleOwnershipTypeEnum OwnershipType { get; set; }
 
     [Required, StringLength(50)]

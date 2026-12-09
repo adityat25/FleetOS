@@ -23,7 +23,7 @@ internal sealed class VehicleRepository : EfRepository<Vehicle>, IVehicleReposit
             query = query.Where(vehicle => (vehicle.VehicleType == VehicleTypeEnum.Trailer ||
                 vehicle.VehicleType == VehicleTypeEnum.Container) == towable);
         if (request.Available is { } available)
-            query = query.Where(vehicle => (vehicle.VehicleStatus == VehicleStatusEnum.Available) == available);
+            query = query.Where(vehicle => (vehicle.IsActive && vehicle.VehicleStatus == VehicleStatusEnum.Available) == available);
         if (request.UsesFuel is { } usesFuel)
             query = query.Where(vehicle => (vehicle.VehicleType != VehicleTypeEnum.Trailer &&
                 vehicle.VehicleType != VehicleTypeEnum.Container && (vehicle.FuelType == FuelTypeEnum.Diesel ||

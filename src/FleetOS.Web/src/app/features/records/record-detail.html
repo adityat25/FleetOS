@@ -51,8 +51,19 @@
     </div>
   </app-page-header>
   <div class="stack">
+    @if (resource.key === 'invoices') {
+      <div class="cluster">
+        <a mat-stroked-button routerLink="/reports/invoice-adjustments" [queryParams]="{ invoiceId: row.id }">Invoice adjustments</a>
+      </div>
+    }
     <section class="card card-padding" [attr.aria-label]="resource.singular + ' information'">
       <dl class="detail-grid">
+        @if (config.archivable && row['isActive'] !== undefined) {
+          <div>
+            <dt>Availability</dt>
+            <dd><app-badge [text]="row['isActive'] ? 'Active' : 'Archived'" /></dd>
+          </div>
+        }
         @for (column of columns(); track column.key) {
           <div>
             <dt>{{ column.label }}</dt>
@@ -67,7 +78,13 @@
         }
       </dl>
     </section>
+    @if (resource.key === 'vehicles') {
+      <app-vehicle-maintenance [vehicleId]="row.id" />
+    }
     @if (resource.key === 'trips') {
+      @if (canReadExpenses()) {
+        <app-trip-billing-summary [tripId]="row.id" />
+      }
       <nav class="cluster" aria-label="Related trip records">
         <a
           mat-stroked-button

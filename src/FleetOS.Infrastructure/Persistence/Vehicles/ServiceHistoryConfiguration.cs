@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Entities.Vehicles;
+using FleetOS.Domain.Entities.Vehicles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using System;
@@ -16,6 +16,7 @@ public sealed class ServiceHistoryConfiguration
         EntityTypeBuilder<ServiceHistory> builder)
     {
         base.Configure(builder);
+        builder.ToTable(table => table.HasTrigger("TR_ServiceHistories_MaintenanceInputs"));
 
         builder.Property(x => x.VendorName)
             .HasMaxLength(250);

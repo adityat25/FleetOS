@@ -12,7 +12,7 @@ import { Table } from '../../shared/table';
 import { TableBulkActions, TableOperations } from '../../shared/table-operations';
 import type { RecordConfig } from './models/record-catalog.model';
 
-const activityColumn = column('recordActivity', 'Activity', 'badge');
+const archiveColumn = column('recordAvailability', 'Availability', 'badge');
 
 @Component({
   selector: 'app-record-table',
@@ -41,8 +41,8 @@ const activityColumn = column('recordActivity', 'Activity', 'badge');
           }
           @if (activity) {
             <button mat-menu-item type="button" (click)="run(operations, activity, [row])">
-              <mat-icon aria-hidden="true">{{ activity === 'activate' ? 'check_circle' : 'block' }}</mat-icon>
-              {{ activity === 'activate' ? 'Activate' : 'Deactivate' }}
+              <mat-icon aria-hidden="true">{{ activity === 'restore' ? 'unarchive' : 'archive' }}</mat-icon>
+              {{ activity === 'restore' ? 'Restore' : 'Archive' }}
             </button>
           }
           @if (canDelete(row)) {
@@ -56,7 +56,7 @@ const activityColumn = column('recordActivity', 'Activity', 'badge');
 
     <ng-template #bulkActions let-rows>
       <app-table-bulk-actions
-        [activation]="canSetActivity(rows)" [delete]="canDeleteSelected(rows)"
+        [activation]="canSetActivity(rows)" [archive]="true" [delete]="canDeleteSelected(rows)"
         [disabled]="loading() || operations.busy()"
         (chosen)="run(operations, $event, rows)"
       />
@@ -78,20 +78,17 @@ export class RecordTable {
   readonly search = input('');
   readonly filter = input<TableFilter | null>(null);
   readonly loading = input(false);
-  readonly showActivity = input(true);
   readonly changed = output<void>();
 
   protected readonly canWrite = computed(() => this.auth.has(this.config().write ?? permission.write));
-  protected readonly tableRows = computed(() => this.showActivity()
+  protected readonly tableRows = computed(() => this.config().archivable
     ? this.rows().map((row) => ({
       ...row,
-      recordActivity: typeof row['isActive'] === 'boolean'
-        ? (row['isActive'] ? 'Active' : 'Inactive')
-        : 'Unavailable',
+      recordAvailability: row['isActive'] === false ? 'Archived' : 'Active',
     }))
     : this.rows());
-  protected readonly tableColumns = computed(() => this.showActivity()
-    ? [...this.columns(), activityColumn]
+  protected readonly tableColumns = computed(() => this.config().archivable
+    ? [...this.columns(), archiveColumn]
     : this.columns());
 
   protected canEdit(row: DataRow): boolean {
@@ -103,16 +100,16 @@ export class RecordTable {
     return this.config().canDelete?.(row) ?? true;
   }
 
-  protected operationFor(row: DataRow): 'activate' | 'deactivate' | null {
+  protected operationFor(row: DataRow): 'archive' | 'restore' | null {
     const active = row['isActive'];
-    if (typeof active !== 'boolean') return null;
-    return active ? 'deactivate' : 'activate';
+    if (!this.config().archivable || typeof active !== 'boolean') return null;
+    return active ? 'archive' : 'restore';
   }
 
   protected readonly canSelect = (row: DataRow): boolean => this.canDelete(row) || !!this.operationFor(row);
 
   protected canSetActivity(rows: readonly DataRow[]): boolean {
-    return rows.some((row) => typeof row['isActive'] === 'boolean');
+    return rows.some((row) => this.operationFor(row) !== null);
   }
 
   protected canDeleteSelected(rows: readonly DataRow[]): boolean {
@@ -132,7 +129,7 @@ export class RecordTable {
     operations.open(operation, eligible, (row) => operation === 'delete'
       ? this.api.send('DELETE', recordPath(endpoint, row.id))
       : this.api.send('PUT', recordPath('record-activation/' + endpoint, row.id), {
-        active: operation === 'activate',
+        active: operation === 'restore',
       }));
   }
 

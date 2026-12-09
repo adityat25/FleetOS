@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { switchMap } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { of, switchMap } from 'rxjs';
 import { Api } from '../../core/api';
 import { load, retainWhileLoading } from '../../core/load-state';
 import type { DataRow } from '../../shared/models/records.model';
@@ -9,20 +10,36 @@ import { column } from '../../shared/records';
 import { Pagination, Table } from '../../shared/table';
 import { Loading, State } from '../../shared/ui';
 import type { MaintenancePrediction } from './models/maintenance-prediction.model';
+import type { ServicePrediction } from '../maintenance/maintenance.models';
+import { MaintenanceThresholds } from '../maintenance/maintenance-thresholds';
 
 @Component({
   selector: 'app-maintenance-predictions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Loading, MatProgressBarModule, Pagination, State, Table],
+  imports: [Loading, MaintenanceThresholds, MatProgressBarModule, Pagination, State, Table],
   styles: ':host { display: block; min-inline-size: 0; }',
   template: `
     <section class="card" aria-labelledby="maintenance-predictions-title">
+      @let schedule = scheduled();
       <header class="card-header">
         <div>
           <h2 id="maintenance-predictions-title">Maintenance predictions</h2>
-          <p>Estimated service needs, highest risk first</p>
+          <p>{{ legacyEnabled() ? 'Estimated service needs, highest risk first' : 'Most urgent service per vehicle' }}</p>
         </div>
       </header>
+      @if (schedule && schedule.state === 'ready') {
+        @if (schedule.data.length) {
+          <div class="card-padding"><app-maintenance-thresholds [services]="schedule.data" [showVehicle]="true" /></div>
+        } @else {
+          <app-state title="No scheduled service results yet" message="Results appear after the maintenance job processes service schedules and workshop records." />
+        }
+      } @else if (!legacyEnabled()) {
+        @if (schedule && schedule.state === 'error') {
+          <app-state kind="error" title="Maintenance schedules unavailable" [message]="schedule.error" [retryable]="true" (retry)="reloadSchedule()" />
+        } @else {
+          <app-loading label="Loading maintenance schedules" />
+        }
+      } @else {
       @let data = predictions();
       @let visiblePage = page();
       @if (data && data.state === 'error') {
@@ -55,22 +72,32 @@ import type { MaintenancePrediction } from './models/maintenance-prediction.mode
           />
         }
       }
+      }
     </section>
   `,
 })
 export class MaintenancePredictions {
   private readonly api = inject(Api);
   private readonly query = signal({ pageNumber: 1, pageSize: 10 });
+  private readonly refreshSchedule = signal(0);
+  protected readonly scheduled = toSignal(toObservable(this.refreshSchedule).pipe(
+    switchMap(() => load(this.api.get<readonly ServicePrediction[]>('vehicle-maintenance/overview'))),
+  ));
+  protected readonly legacyEnabled = computed(() => {
+    const state = this.scheduled();
+    return state?.state === 'error' && state.cause instanceof HttpErrorResponse && state.cause.status === 404;
+  });
+  private readonly legacyQuery = computed(() => this.legacyEnabled() ? this.query() : null);
   protected readonly predictions = toSignal(
-    toObservable(this.query).pipe(
-      switchMap(({ pageNumber, pageSize }) =>
+    toObservable(this.legacyQuery).pipe(
+      switchMap((query) => query ?
         load(
           this.api.page<MaintenancePrediction>(
             'dashboard/maintenance-predictions',
-            pageNumber,
-            pageSize,
+            query.pageNumber,
+            query.pageSize,
           ),
-        ),
+        ) : of(null),
       ),
     ),
   );
@@ -107,6 +134,10 @@ export class MaintenancePredictions {
 
   protected resize(pageSize: number): void {
     this.query.set({ pageSize, pageNumber: 1 });
+  }
+
+  protected reloadSchedule(): void {
+    this.refreshSchedule.update((value) => value + 1);
   }
 
   protected reload(): void {

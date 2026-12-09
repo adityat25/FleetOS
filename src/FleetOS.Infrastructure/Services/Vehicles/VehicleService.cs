@@ -6,22 +6,28 @@ using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
+using FleetOS.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace FleetOS.Infrastructure.Services;
 
-public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unitOfWork, IMapper mapper) : IVehicleService
+public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unitOfWork, IMapper mapper, FleetDbContext db) : IVehicleService
 {
     public async Task<Result<Guid>> CreateAsync(CreateVehicleRequest request, CancellationToken cancellationToken)
     {
+        if (TypeMismatch(request))
+            return Result<Guid>.Failure("The vehicle type fields do not agree.");
         var details = GetDetails(request);
+        if (!await db.VehicleTypes.AnyAsync(x => x.Id == (int)details.VehicleType && x.IsActive, cancellationToken))
+            return Result<Guid>.Failure("Choose an active vehicle type.");
         if (await vehicles.HasDuplicateIdentifiersAsync(details, null, cancellationToken))
             return Result<Guid>.Failure("A vehicle already uses one of these identifiers.");
 
         try
         {
             var vehicle = new Vehicle(details);
+            vehicle.ConfigureMaintenance(null, Normalize(request.EngineVariant), Normalize(request.OperatingProfile), "System");
             await vehicles.AddAsync(vehicle, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return Result<Guid>.Ok(vehicle.Id, "Vehicle created.");
@@ -64,7 +70,25 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
         if (vehicle is null)
             return Result.Failure("Vehicle not found.");
 
+        if (TypeMismatch(request))
+            return Result.Failure("The vehicle type fields do not agree.");
         var details = GetDetails(request, vehicle.VehicleType);
+        if (details.VehicleType != vehicle.VehicleType &&
+            !await db.VehicleTypes.AnyAsync(x => x.Id == (int)details.VehicleType && x.IsActive, cancellationToken))
+            return Result.Failure("Choose an active vehicle type.");
+
+        var variant = request.UpdateMaintenanceApplicability || request.EngineVariant is not null
+            ? Normalize(request.EngineVariant) : vehicle.EngineVariant;
+        var profile = request.UpdateMaintenanceApplicability || request.OperatingProfile is not null
+            ? Normalize(request.OperatingProfile) : vehicle.OperatingProfile;
+        if (vehicle.MaintenanceTemplateId is { } templateId)
+        {
+            var template = await db.VehicleMaintenanceTemplates.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.Id == templateId, cancellationToken);
+            if (template is null || !template.Matches((int)details.VehicleType, details.Manufacturer, details.Model,
+                details.ManufacturingYear, variant, profile))
+                return Result.Failure("Clear or change the assigned maintenance template before changing this vehicle's applicability.");
+        }
         if (details.VehicleType != vehicle.VehicleType &&
             (vehicle.VehicleStatus == VehicleStatusEnum.OnTrip || await vehicles.HasOpenTripAsync(id, cancellationToken)))
             return Result.Failure("Finish or cancel the vehicle's trips before changing its type.");
@@ -74,6 +98,8 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
         try
         {
             vehicle.Update(details);
+            if (variant != vehicle.EngineVariant || profile != vehicle.OperatingProfile)
+                vehicle.ConfigureMaintenance(vehicle.MaintenanceTemplateId, variant, profile, "System");
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return Result.Ok("Vehicle updated.");
         }
@@ -114,7 +140,7 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
     private static VehicleDetails GetDetails(
         VehicleRequestBase request, VehicleTypeEnum? currentType = null)
     {
-        var type = request.VehicleType ?? currentType ?? (request.VehicleCategory switch
+        var type = (VehicleTypeEnum?)request.VehicleTypeId ?? request.VehicleType ?? currentType ?? (request.VehicleCategory switch
         {
             VehicleCategoryEnum.Trailer => VehicleTypeEnum.Trailer,
             VehicleCategoryEnum.Container => VehicleTypeEnum.Container,
@@ -136,6 +162,9 @@ public sealed class VehicleService(IVehicleRepository vehicles, IUnitOfWork unit
             request.Manufacturer.Trim(), request.Model.Trim(), request.ManufacturingYear, request.FuelType,
             category, request.CapacityTon, towable ? null : request.SeatCapacity, request.PurchaseDate, request.PurchasePrice);
     }
+
+    private static bool TypeMismatch(VehicleRequestBase request) =>
+        request.VehicleTypeId.HasValue && request.VehicleType.HasValue && request.VehicleTypeId != (int)request.VehicleType;
 
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static bool IsDuplicate(DbUpdateException error) => error.InnerException is SqlException { Number: 2601 or 2627 };

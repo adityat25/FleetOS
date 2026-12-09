@@ -145,6 +145,10 @@
   }
 
   @if (billing()) {
+    <app-receivables-summary />
+    <div class="cluster">
+      <a mat-stroked-button routerLink="/reports/cash-forecast">Next-month cash forecast</a>
+    </div>
     <section class="card">
       <header class="card-header">
         <div>

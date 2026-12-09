@@ -16,17 +16,18 @@ public sealed class BillingLookupsController(FleetDbContext db) : ControllerBase
     [HttpGet("{resource}")]
     public async Task<IActionResult> List(
         string resource, [StringLength(100)] string? search,
-        int pageNumber = 1, CancellationToken cancellationToken = default)
+        int pageNumber = 1, bool includeArchived = false, CancellationToken cancellationToken = default)
     {
         pageNumber = Math.Clamp(pageNumber, 1, int.MaxValue / 20);
         const int pageSize = 20;
         var term = search?.Trim();
         var options = resource switch
         {
-            "customers" => db.Customers.AsNoTracking().Where(customer => customer.IsActive).Select(customer => new { customer.Id, Label = customer.CustomerName }),
+            "customers" => db.Customers.AsNoTracking().Where(customer => includeArchived || customer.IsActive).Select(customer => new { customer.Id, Label = customer.CustomerName }),
+            "routes" => db.Routes.AsNoTracking().Where(route => route.IsActive).Select(route => new { route.Id, Label = route.RouteCode }),
             "vehicles" => db.Vehicles.AsNoTracking().Where(vehicle => vehicle.IsActive).Select(vehicle => new { vehicle.Id, Label = vehicle.VehicleNumber }),
-            "trips" => db.Trips.AsNoTracking().Where(trip => trip.IsActive).Select(trip => new { trip.Id, Label = trip.TripNumber }),
-            "completed-trips" => db.Trips.AsNoTracking().Where(trip => trip.IsActive && trip.TripStatus == TripStatusEnum.Completed)
+            "trips" => db.Trips.AsNoTracking().Select(trip => new { trip.Id, Label = trip.TripNumber }),
+            "completed-trips" => db.Trips.AsNoTracking().Where(trip => trip.TripStatus == TripStatusEnum.Completed)
                 .Select(trip => new { trip.Id, Label = trip.TripNumber }),
             _ => null
         };

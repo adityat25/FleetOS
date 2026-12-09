@@ -1,9 +1,13 @@
 <app-page-header [title]="heading()">
-  <button type="button" mat-stroked-button [disabled]="busy()" (click)="cancel()">
-    Back
-  </button>
+  <div class="cluster">
+    @if (resource.key === 'trips' && !id()) {
+      <button type="button" mat-stroked-button [disabled]="busy()" (click)="applyQuote()">Apply agreed rate</button>
+    }
+    <button type="button" mat-stroked-button [disabled]="busy()" (click)="cancel()">Back</button>
+  </div>
 </app-page-header>
 <section class="card card-padding">
+  @if (rateMessage()) { <p role="status">{{ rateMessage() }}</p> }
   @let data = state();
   @if (!data || data.state === 'loading') {
     <app-loading label="Loading record" />
@@ -32,7 +36,7 @@
   } @else {
     @for (record of [data.data]; track record?.id) {
       <app-record-form
-        [fields]="id() ? config.edit! : config.create"
+        [fields]="fields()"
         [record]="record"
         [busy]="busy()"
         [error]="error()"

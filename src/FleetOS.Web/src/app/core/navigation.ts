@@ -233,6 +233,7 @@ export const navSections = [
     items: [
       { title: 'Staff access', icon: 'shield', path: '/staff', access: adminAccess },
       { title: 'Role access', icon: 'settings', path: '/role-access', access: adminAccess },
+      { title: 'Maintenance templates', icon: 'wrench', path: '/maintenance-templates', access: adminAccess },
       { title: 'Fleet Copilot', icon: 'sparkles', path: '/copilot', access: copilotAccess },
     ],
   },

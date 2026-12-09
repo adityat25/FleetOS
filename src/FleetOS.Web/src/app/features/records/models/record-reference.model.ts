@@ -5,6 +5,7 @@ export interface Reference {
   resource: ResourceKey;
   labelKey: string;
   billingLookup?: string;
+  includeArchived?: boolean;
   labelFromRecord?: string;
   params?: Record<string, string | number | boolean>;
   filterBy?: string;

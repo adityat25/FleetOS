@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Constants;
 using FleetOS.Application.Features.Billing.Invoices.DTOs;
@@ -175,8 +175,11 @@ public sealed class InvoiceService
                 "Paid invoice cannot be modified.");
         }
 
+        if (invoice.IssuedAt.HasValue && (request.FreightAmount != invoice.FreightAmount || request.GSTAmount != invoice.GSTAmount))
+            return Result.Failure("Use an approved invoice adjustment to change an issued invoice's amount.");
+
         if (request.FreightAmount < 0 || request.GSTAmount < 0 ||
-            request.FreightAmount + request.GSTAmount < invoice.PaidAmount)
+            (!invoice.IssuedAt.HasValue && request.FreightAmount + request.GSTAmount < invoice.PaidAmount))
             return Result.Failure("The invoice amounts must be nonnegative and cover the amount already paid.");
 
         invoice.Update(
@@ -212,6 +215,17 @@ public sealed class InvoiceService
         invoice.SoftDelete();
 
         return await SaveAsync(MessageHelper.Deleted(EntityNames.Invoice), cancellationToken);
+    }
+
+    public async Task<Result> IssueAsync(Guid id, string actor, CancellationToken cancellationToken)
+    {
+        var invoice = await _invoiceRepository.GetWithAllocationsAsync(id, cancellationToken);
+        if (invoice is null || invoice.Status == InvoiceStatusEnum.Cancelled)
+            return Result.Failure("Choose an active invoice to issue.");
+        if (invoice.IssuedAt.HasValue)
+            return Result.Ok("Invoice already issued.");
+        invoice.Issue(actor);
+        return await SaveAsync("Invoice issued.", cancellationToken);
     }
 
     private async Task<Result> SaveAsync(string message, CancellationToken cancellationToken)

@@ -47,7 +47,7 @@ const vehicleDocument = options(
 );
 const driverDocument = options('Driving licence', 'Aadhaar', 'PAN', 'Medical certificate');
 const readingSource = options('Trip start', 'Trip end', 'Fuel entry', 'Service', 'Manual', 'GPS');
-const serviceType = options(
+export const serviceTypes = options(
   'General service',
   'Engine service',
   'Oil change',
@@ -94,6 +94,8 @@ const vehicleFields: readonly Field[] = [
   },
   text('manufacturer', 100),
   text('model', 100),
+  optional('engineVariant', 100, 'Engine variant'),
+  optional('operatingProfile', 100, 'Operating profile'),
   number('manufacturingYear', undefined, { min: 1990, step: 1 }),
   select('ownershipType', ownership, 'Ownership'),
   {
@@ -148,11 +150,11 @@ const serviceFields = [
     false,
   ),
   datetime('serviceDate'),
-  select('serviceType', serviceType),
+  select('serviceType', serviceTypes),
   optional('vendorName', 250),
   money('serviceCost', 'Service cost (₹)', { default: 0 }),
-  date('nextServiceDate', undefined, false),
-  number('nextServiceKm', 'Next service (km)', { required: false, step: 1 }),
+  date('nextServiceDate', 'Scheduled service date', false),
+  number('nextServiceKm', 'Absolute target odometer (km)', { required: false, step: 1 }),
   optional('invoiceNumber', 100),
   memo('description', 1000),
   memo(),
@@ -170,6 +172,7 @@ const breakdownFields = [
 
 export const fleetRecords = {
   vehicles: {
+    archivable: true,
     columns: [
       c('vehicleNumber', 'Vehicle'),
       c('vehicleType', 'Type', 'text', vehicleTypes),
@@ -183,6 +186,7 @@ export const fleetRecords = {
     edit: vehicleFields,
   },
   drivers: {
+    archivable: true,
     columns: [
       c('driverName', 'Driver'),
       c('driverCode', 'Code'),
@@ -219,7 +223,7 @@ export const fleetRecords = {
   service: {
     columns: [
       c('vehicleNumber', 'Vehicle'),
-      c('serviceType', 'Service', 'text', serviceType),
+      c('serviceType', 'Service', 'text', serviceTypes),
       c('serviceDate', 'Serviced', 'date'),
       c('vendorName', 'Vendor'),
       c('nextServiceDate', 'Next service', 'date'),

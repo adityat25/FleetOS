@@ -1,4 +1,4 @@
-﻿<app-page-header [title]="resource.title" [description]="resource.description">
+<app-page-header [title]="resource.title" [description]="resource.description">
   <a *appHasPermission="write" mat-flat-button [routerLink]="[base, 'new']">
     <mat-icon>add</mat-icon>
     Add {{ resource.singular.toLowerCase() }}
@@ -96,7 +96,6 @@
         [config]="config"
         [base]="base"
         [endpoint]="endpoint"
-        [showActivity]="!vehicleRegister"
         [loading]="data?.state !== 'ready'"
         [search]="vehicleRegister ? '' : search()"
         [filter]="filter()"

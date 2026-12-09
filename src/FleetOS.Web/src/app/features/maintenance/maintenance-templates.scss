@@ -1,0 +1,69 @@
+.template-editor {
+  container-type: inline-size;
+  max-inline-size: 76rem;
+}
+
+.template-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+}
+
+.intervals {
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.interval-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.interval-header p {
+  margin-block-start: var(--space-1);
+  color: var(--color-secondary);
+  font-size: var(--text-sm);
+}
+
+.interval-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.interval-remove {
+  margin-block-start: var(--space-1);
+}
+
+.template-actions {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+@container (min-width: 52rem) {
+  .template-fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 31rem) {
+  .template-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .interval-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  }
+
+  .interval-service {
+    grid-column: 1 / -1;
+  }
+}

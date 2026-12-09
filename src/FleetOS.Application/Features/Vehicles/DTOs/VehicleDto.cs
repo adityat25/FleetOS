@@ -7,6 +7,9 @@ public class VehicleDto
     public Guid Id { get; set; }
     public bool IsActive { get; set; }
     public VehicleTypeEnum VehicleType { get; set; }
+    public int VehicleTypeId { get; set; }
+    public string? EngineVariant { get; set; }
+    public string? OperatingProfile { get; set; }
     public string VehicleNumber { get; set; } = string.Empty;
     public string? RegistrationNumber { get; set; }
     public string Manufacturer { get; set; } = string.Empty;

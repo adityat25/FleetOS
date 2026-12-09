@@ -59,6 +59,7 @@ export interface RecordConfig {
   edit?: readonly Field[];
   extras?: readonly Column[];
   write?: Permission;
+  archivable?: boolean;
   canEdit?: (record: DataRow) => boolean;
   canDelete?: (record: DataRow) => boolean;
   actions?: readonly RecordAction[];

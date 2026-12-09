@@ -1,3 +1,4 @@
+using System.Data;
 using AutoMapper;
 using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Trips.DTOs;
@@ -5,6 +6,9 @@ using FleetOS.Application.Features.Trips.Interfaces;
 using FleetOS.Application.Models;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Entities.Customers;
+using FleetOS.Domain.Entities.Billings;
+using FleetOS.Infrastructure.Persistence;
+using FleetOS.Infrastructure.Services.Billings;
 using FleetOS.Domain.Entities.Drivers;
 using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Entities.Vehicles;
@@ -21,17 +25,24 @@ public sealed class TripService(
     IRepository<VehicleOdometerHistory> odometers,
     ITripRepository trips,
     IUnitOfWork unitOfWork,
-    IMapper mapper) : ITripService
+    IMapper mapper, FleetDbContext db, FleetCalendar calendar, TripPricingService pricing) : ITripService
 {
     public async Task<Result<TripDto>> CreateAsync(CreateTripRequest request, CancellationToken ct)
     {
-        var validation = await ValidatePlanAsync(request, true, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var validation = await ValidatePlanAsync(request, existing: null, ct);
         if (!validation.Success)
             return Result<TripDto>.Failure(validation.Message);
 
         var selection = await SelectVehiclesAsync(request.VehicleId, request.AttachedVehicleIds ?? [], false, true, ct);
         if (!selection.Success)
             return Result<TripDto>.Failure(selection.Message);
+
+        var bookingDay = calendar.LocalDate(request.BookingDate);
+        var vehicleTypeId = selection.Data!.Primary.VehicleTypeId;
+        var quote = await pricing.GetQuoteForTypeAsync(request.CustomerId, vehicleTypeId, request.RouteId, bookingDay, ct);
+        if (quote is not null && request.FreightAmount != quote.Rate)
+            return Result<TripDto>.Failure($"The confirmed rate is {quote.Currency} {quote.Rate:F2}. Apply that quote before saving.");
 
         var tripNumber = $"TRIP-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid():N}";
         var trip = new Trip(tripNumber, request.CustomerId, request.VehicleId, request.DriverId, request.RouteId,
@@ -40,7 +51,22 @@ public sealed class TripService(
         trip.SetVehicleAttachments(selection.Data!.Attachments);
 
         await trips.AddAsync(trip, ct);
+        db.TripPricingSnapshots.Add(new TripPricingSnapshot
+        {
+            TripId = trip.Id,
+            CustomerId = trip.CustomerId,
+            RouteId = trip.RouteId,
+            VehicleTypeId = vehicleTypeId,
+            BookingDate = bookingDay,
+            AgreementId = quote?.AgreementId,
+            AgreementVersion = quote?.Version,
+            SourceReference = quote?.SourceReference,
+            BookedFreight = trip.FreightAmount,
+            RecordedAt = DateTime.UtcNow
+        });
         var saved = await RecordStatusAsync(trip, "Trip created", "Trip created.", ct);
+        if (saved.Success)
+            await transaction.CommitAsync(ct);
         return saved.Success ? Result<TripDto>.Ok(mapper.Map<TripDto>(trip), saved.Message) : Result<TripDto>.Failure(saved.Message);
     }
 
@@ -66,13 +92,14 @@ public sealed class TripService(
 
     public async Task<Result> UpdateAsync(Guid id, UpdateTripRequest request, CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var trip = await trips.GetWithAttachmentsAsync(id, ct);
         if (trip is null)
             return Result.Failure("Trip not found.");
         if (trip.TripStatus != TripStatusEnum.Planned)
             return Result.Failure("Only planned trips can be updated.");
 
-        var validation = await ValidatePlanAsync(request, false, ct);
+        var validation = await ValidatePlanAsync(request, trip, ct);
         if (!validation.Success)
             return validation;
 
@@ -81,10 +108,19 @@ public sealed class TripService(
         if (!selection.Success)
             return selection;
 
+        var booked = await db.TripPricingSnapshots.AsNoTracking().SingleOrDefaultAsync(x => x.TripId == trip.Id, ct);
+        if (booked?.AgreementId is not null &&
+            (request.FreightAmount != booked.BookedFreight || request.CustomerId != booked.CustomerId ||
+                request.RouteId != booked.RouteId || selection.Data!.Primary.VehicleTypeId != booked.VehicleTypeId))
+            return Result.Failure("The confirmed booking price and rate agreement scope are fixed for this trip.");
+
         trip.Update(request.CustomerId, request.VehicleId, request.DriverId, request.RouteId, request.SourceLocation,
             request.DestinationLocation, request.FreightAmount, request.LoadWeight, request.WeightUnit, request.TripType, request.Remarks);
         trip.SetVehicleAttachments(selection.Data!.Attachments);
-        return await SaveAsync("Trip updated.", ct);
+        var saved = await SaveAsync("Trip updated.", ct);
+        if (saved.Success)
+            await transaction.CommitAsync(ct);
+        return saved;
     }
 
     public async Task<Result> DeleteAsync(Guid id, CancellationToken ct)
@@ -176,7 +212,7 @@ public sealed class TripService(
         return await RecordStatusAsync(trip, request.Remarks, "Trip cancelled successfully.", ct);
     }
 
-    private async Task<Result> ValidatePlanAsync(TripRequestBase request, bool requireDriverAvailable, CancellationToken ct)
+    private async Task<Result> ValidatePlanAsync(TripRequestBase request, Trip? existing, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.SourceLocation) || string.IsNullOrWhiteSpace(request.DestinationLocation))
             return Result.Failure("Trip origin and destination are required.");
@@ -185,10 +221,14 @@ public sealed class TripService(
         if (request.LoadWeight.HasValue != request.WeightUnit.HasValue ||
             (request.WeightUnit.HasValue && !Enum.IsDefined(request.WeightUnit.Value)))
             return Result.Failure("Provide both cargo weight and a valid unit, or clear both fields.");
-        if (!await customers.ExistsAsync(customer => customer.Id == request.CustomerId, ct))
-            return Result.Failure("Customer not found.");
+        if (request.CustomerId != existing?.CustomerId &&
+            !await customers.ExistsAsync(customer => customer.Id == request.CustomerId && customer.IsActive, ct))
+            return Result.Failure("Choose an active customer.");
+        if (request.RouteId is { } routeId && routeId != existing?.RouteId &&
+            !await db.Routes.AnyAsync(route => route.Id == routeId && route.IsActive, ct))
+            return Result.Failure("Choose an active route.");
         var driver = await drivers.GetByIdAsync(request.DriverId, ct);
-        if (driver is null || !driver.IsActive || (requireDriverAvailable && driver.DriverStatus != DriverStatusEnum.Available))
+        if (driver is null || !driver.IsActive || (existing is null && driver.DriverStatus != DriverStatusEnum.Available))
             return Result.Failure("The selected driver is unavailable.");
         return Result.Ok();
     }

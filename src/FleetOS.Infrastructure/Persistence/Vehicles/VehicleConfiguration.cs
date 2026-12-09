@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Entities.Vehicles;
+using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -21,6 +21,16 @@ public sealed class VehicleConfiguration
         builder.Property(x => x.VehicleType)
             .HasDefaultValue(VehicleTypeEnum.Truck, "DF_Vehicles_VehicleType")
             .IsConcurrencyToken();
+        builder.HasOne<VehicleType>().WithMany().HasForeignKey(x => x.VehicleTypeId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<VehicleMaintenanceTemplate>().WithMany().HasForeignKey(x => x.MaintenanceTemplateId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Property(x => x.EngineVariant).HasMaxLength(100);
+        builder.Property(x => x.OperatingProfile).HasMaxLength(100);
+        builder.Property(x => x.MaintenanceConfigurationRevision).IsConcurrencyToken();
+        builder.Property(x => x.MaintenanceInputVersion).HasDefaultValueSql("NEWID()");
+        builder.Property(x => x.Manufacturer).IsConcurrencyToken();
+        builder.Property(x => x.Model).IsConcurrencyToken();
+        builder.Property(x => x.ManufacturingYear).IsConcurrencyToken();
         builder.Property(x => x.VehicleStatus).IsConcurrencyToken();
         builder.Property(x => x.IsDeleted).IsConcurrencyToken();
         builder.HasIndex(x => x.VehicleNumber).IsUnique();

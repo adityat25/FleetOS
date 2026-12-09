@@ -1,0 +1,163 @@
+<app-page-header
+  title="Maintenance templates"
+  description="Publish verified service intervals for each vehicle model."
+>
+  @if (!draft()) {
+    <button mat-flat-button type="button" [disabled]="busy()" (click)="edit()">
+      <mat-icon aria-hidden="true">add</mat-icon>New template
+    </button>
+  }
+</app-page-header>
+
+@if (draft(); as template) {
+  @let lookup = types();
+  <section class="card card-padding template-editor" aria-labelledby="template-editor-heading">
+    <form class="stack" (ngSubmit)="save(template)" #editor="ngForm" novalidate>
+      <h2 id="template-editor-heading">{{ editingId() ? 'Edit template draft' : 'New template draft' }}</h2>
+
+      @if (lookup && lookup.state === 'ready') {
+        <div class="template-fields" role="group" [attr.inert]="busy() ? '' : null" aria-label="Vehicle applicability">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Vehicle type</mat-label>
+            <mat-select name="vehicleType" [(ngModel)]="template.vehicleTypeId" required>
+              @for (type of lookup.data; track type.id) {
+                <mat-option [value]="type.id">{{ type.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Manufacturer</mat-label>
+            <input matInput name="manufacturer" [(ngModel)]="template.manufacturer" maxlength="100" required />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Model</mat-label>
+            <input matInput name="model" [(ngModel)]="template.model" maxlength="100" required />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Engine variant</mat-label>
+            <input matInput name="variant" [(ngModel)]="template.engineVariant" maxlength="100" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Operating profile</mat-label>
+            <input matInput name="profile" [(ngModel)]="template.operatingProfile" maxlength="100" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>First model year</mat-label>
+            <input matInput type="number" name="yearFrom" min="1900" max="9999" step="1" inputmode="numeric"
+              [(ngModel)]="template.modelYearFrom" #fromYear="ngModel" />
+            @if (fromYear.invalid) { <mat-error>Enter a year from 1900 to 9999.</mat-error> }
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Last model year</mat-label>
+            <input matInput type="number" name="yearTo" min="1900" max="9999" step="1" inputmode="numeric"
+              [(ngModel)]="template.modelYearTo" #toYear="ngModel" />
+            @if (toYear.invalid) { <mat-error>Enter a year from 1900 to 9999.</mat-error> }
+          </mat-form-field>
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Source reference</mat-label>
+            <input matInput name="source" [(ngModel)]="template.sourceReference" maxlength="500" />
+            <mat-hint>Required to publish</mat-hint>
+          </mat-form-field>
+        </div>
+      } @else if (lookup && lookup.state === 'error') {
+        <app-state kind="error" title="Vehicle types unavailable" [message]="lookup.error" [retryable]="true" (retry)="reload()" />
+      } @else {
+        <app-loading label="Loading vehicle types" />
+      }
+
+      <section class="intervals stack" [attr.inert]="busy() ? '' : null" aria-labelledby="intervals-heading">
+        <div class="interval-header">
+          <div>
+            <h3 id="intervals-heading">Service intervals</h3>
+            <p>Set an interval in kilometres, months, or both.</p>
+          </div>
+          <button mat-stroked-button type="button" (click)="addService(template)"
+            [disabled]="busy() || template.items.length >= services.length">
+            <mat-icon aria-hidden="true">add</mat-icon>Add service
+          </button>
+        </div>
+        @for (item of template.items; track item; let index = $index) {
+          <div class="interval-row" role="group" [attr.aria-label]="'Service interval ' + (index + 1)">
+            <mat-form-field class="interval-service" appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Service</mat-label>
+              <mat-select [name]="'type-' + index" [(ngModel)]="item.serviceType" required>
+                @for (service of services; track service.value) {
+                  <mat-option [value]="service.value">{{ service.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Kilometres</mat-label>
+              <input matInput type="number" [name]="'km-' + index" [(ngModel)]="item.intervalKm"
+                min="1" step="1" inputmode="numeric" #kilometres="ngModel" />
+              @if (kilometres.invalid) { <mat-error>Enter at least 1 km.</mat-error> }
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Months</mat-label>
+              <input matInput type="number" [name]="'months-' + index" [(ngModel)]="item.intervalMonths"
+                min="1" step="1" inputmode="numeric" #months="ngModel" />
+              @if (months.invalid) { <mat-error>Enter at least 1 month.</mat-error> }
+            </mat-form-field>
+            <button mat-icon-button type="button" class="interval-remove" (click)="template.items.splice(index, 1)"
+              [attr.aria-label]="'Remove service interval ' + (index + 1)" [disabled]="busy()">
+              <mat-icon aria-hidden="true">delete_outline</mat-icon>
+            </button>
+          </div>
+        }
+      </section>
+
+      @if (error()) { <p class="alert alert-error" role="alert">{{ error() }}</p> }
+      <div class="form-actions template-actions">
+        <button mat-stroked-button type="button" (click)="cancelDraft()" [disabled]="busy()">Cancel</button>
+        <button mat-flat-button type="submit" [disabled]="busy() || editor.invalid || lookup?.state !== 'ready'">Save draft</button>
+      </div>
+    </form>
+  </section>
+} @else {
+  <div class="stack">
+    @if (error()) { <p class="alert alert-error" role="alert">{{ error() }}</p> }
+    @let result = templates();
+    @if (result && result.state === 'ready') {
+      @for (template of result.data; track template.id) {
+        <article class="card card-padding stack">
+          <header class="cluster">
+            <h2>{{ template.manufacturer }} {{ template.model }} · Version {{ template.version }}</h2>
+            <app-badge [text]="template.publishedAt ? (template.isActive ? 'Published' : 'Inactive') : 'Draft'" />
+          </header>
+          <dl class="detail-grid">
+            <div><dt>Engine variant</dt><dd>{{ template.engineVariant || 'Any engine' }}</dd></div>
+            <div><dt>Operating profile</dt><dd>{{ template.operatingProfile || 'Any profile' }}</dd></div>
+            <div><dt>Model years</dt><dd>{{ template.modelYearFrom ?? 'Any year' }}–{{ template.modelYearTo ?? 'Any year' }}</dd></div>
+            <div><dt>Source reference</dt><dd>{{ template.sourceReference || 'Pending' }}</dd></div>
+          </dl>
+          @if (template.items.length) {
+            <ul>
+              @for (item of template.items; track item.serviceType) {
+                <li>{{ services[item.serviceType - 1]?.label ?? 'Service' }} @if (item.intervalKm) { · {{ item.intervalKm }} km } @if (item.intervalMonths) { · {{ item.intervalMonths }} months }</li>
+              }
+            </ul>
+          }
+          <div class="cluster">
+            @if (!template.publishedAt) {
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="edit(template, true)">Edit draft</button>
+              <button mat-flat-button type="button" [disabled]="busy() || !template.sourceReference || !template.items.length" (click)="changeStatus(template, 'publish')">Publish</button>
+            } @else {
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="edit(template)">Create new version</button>
+              @if (template.isActive) {
+                <button mat-stroked-button type="button" [disabled]="busy()" (click)="changeStatus(template, 'deactivate')">Deactivate</button>
+              }
+            }
+          </div>
+        </article>
+      } @empty {
+        <section class="card">
+          <app-state title="No maintenance templates" message="Create a draft from a verified manufacturer or workshop schedule." />
+        </section>
+      }
+    } @else if (result && result.state === 'error') {
+      <app-state kind="error" title="Templates unavailable" [message]="result.error" [retryable]="true" (retry)="reload()" />
+    } @else {
+      <app-loading label="Loading maintenance templates" />
+    }
+  </div>
+}

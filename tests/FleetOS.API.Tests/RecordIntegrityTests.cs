@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using FleetOS.AI.Interfaces;
 using FleetOS.Application.Authentication;
+using FleetOS.Application.Features.Vehicles.Interfaces;
 using FleetOS.BackgroundJobs.Services;
 using FleetOS.Domain.Entities.Analytics;
 using FleetOS.Domain.Entities.Billings;
@@ -18,6 +19,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static FleetOS.API.Tests.AuthenticationTests;
+using FleetRoute = FleetOS.Domain.Entities.Shared.Route;
 
 namespace FleetOS.API.Tests;
 
@@ -34,9 +36,11 @@ public sealed class RecordIntegrityTests
             using var client = await SignInAdminAsync(testHost);
             var now = DateTime.UtcNow;
             var fleet = CreateFleet(DateOnly.FromDateTime(now));
+            var route = new FleetRoute("R-INTEGRITY", "Origin", "Destination", 25);
             await using (var db = testHost.CreateFleetContext())
             {
                 AddFleet(db, fleet);
+                db.Routes.Add(route);
                 await db.SaveChangesAsync();
             }
 
@@ -62,6 +66,28 @@ public sealed class RecordIntegrityTests
             var customerRows = (await GetAsync(client, "/api/customers")).GetProperty("items");
             Assert.False(Assert.Single(customerRows.EnumerateArray()).GetProperty("isActive").GetBoolean());
 
+            var available = (await GetAsync(client, "/api/vehicles?available=true")).GetProperty("items");
+            Assert.Equal(fleet.OtherVehicle.Id, Assert.Single(available.EnumerateArray()).GetProperty("id").GetGuid());
+            var status = await GetAsync(client, "/api/dashboard/vehicle-status");
+            Assert.Contains(status.EnumerateArray(), row => row.GetProperty("status").GetString() == "Inactive");
+
+            var booking = new
+            {
+                customerId = fleet.Customer.Id, vehicleId = fleet.OtherVehicle.Id, driverId = fleet.Driver.Id,
+                routeId = route.Id, sourceLocation = "Origin", destinationLocation = "Destination",
+                bookingDate = now, freightAmount = 100, tripType = 1
+            };
+            using var archivedCustomer = await SendAsync(client, HttpMethod.Post, "/api/trips", booking);
+            Assert.Equal(HttpStatusCode.BadRequest, archivedCustomer.StatusCode);
+            Assert.Contains("active customer", await archivedCustomer.Content.ReadAsStringAsync());
+            using var restoreCustomer = await SendAsync(client, HttpMethod.Put, $"{customers}/{fleet.Customer.Id}", new { active = true });
+            Assert.Equal(HttpStatusCode.NoContent, restoreCustomer.StatusCode);
+            using var archiveRoute = await SendAsync(client, HttpMethod.Put, $"/api/record-activation/routes/{route.Id}", new { active = false });
+            Assert.Equal(HttpStatusCode.NoContent, archiveRoute.StatusCode);
+            using var archivedRoute = await SendAsync(client, HttpMethod.Post, "/api/trips", booking);
+            Assert.Equal(HttpStatusCode.BadRequest, archivedRoute.StatusCode);
+            Assert.Contains("active route", await archivedRoute.Content.ReadAsStringAsync());
+
             using var activateVehicle = await SendAsync(client, HttpMethod.Put, $"{vehicles}/{fleet.Vehicle.Id}", new { active = true });
             Assert.Equal(HttpStatusCode.NoContent, activateVehicle.StatusCode);
             await using (var db = testHost.CreateFleetContext())
@@ -75,6 +101,123 @@ public sealed class RecordIntegrityTests
 
             using var blocked = await SendAsync(client, HttpMethod.Put, $"{vehicles}/{fleet.Vehicle.Id}", new { active = false });
             Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task DeleteProtectsLinkedRecordsAndIgnoresDeletedDependents()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = await SignInAdminAsync(testHost);
+            var now = DateTime.UtcNow;
+            var fleet = CreateFleet(DateOnly.FromDateTime(now));
+            var route = new FleetRoute("R-REFERENCES", "Origin", "Destination", 25);
+            var reading = new VehicleOdometerHistory(fleet.OtherVehicle.Id, now.AddDays(-2), 10000,
+                OdometerSourceTypeEnum.Service, null, null);
+            var service = new ServiceHistory(fleet.OtherVehicle.Id, reading.Id, now.AddDays(-1), ServiceTypeEnum.OilChange,
+                null, null, 0, null, null, null, null);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                AddFleet(db, fleet);
+                db.AddRange(route, reading, service);
+                await db.SaveChangesAsync();
+            }
+
+            async Task AssertLinked(string endpoint, string dependency)
+            {
+                using var blocked = await SendAsync(client, HttpMethod.Delete, endpoint, null);
+                Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+                Assert.Contains(dependency, await blocked.Content.ReadAsStringAsync());
+                using var retained = await client.GetAsync(endpoint);
+                Assert.Equal(HttpStatusCode.OK, retained.StatusCode);
+            }
+
+            using var unsupported = await SendAsync(client, HttpMethod.Put,
+                $"/api/record-activation/servicehistories/{service.Id}", new { active = false });
+            Assert.Equal(HttpStatusCode.NotFound, unsupported.StatusCode);
+            await AssertLinked($"/api/vehicleodometers/{reading.Id}", "service history");
+            await AssertLinked($"/api/vehicles/{fleet.OtherVehicle.Id}", "linked");
+
+            var created = await PostAsync(client, "/api/trips", new
+            {
+                customerId = fleet.Customer.Id, vehicleId = fleet.Vehicle.Id, driverId = fleet.Driver.Id,
+                routeId = route.Id, sourceLocation = "Origin", destinationLocation = "Destination",
+                bookingDate = now, freightAmount = 100, tripType = 1
+            });
+            var tripId = created.GetProperty("data").GetProperty("id").GetGuid();
+            var expense = new TripExpense(tripId, TripExpenseTypeEnum.Toll, now, 25, null, null);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                db.TripExpenses.Add(expense);
+                await db.SaveChangesAsync();
+            }
+
+            await AssertLinked($"/api/customers/{fleet.Customer.Id}", "trip");
+            await AssertLinked($"/api/routes/{route.Id}", "trip");
+            await AssertLinked($"/api/drivers/{fleet.Driver.Id}", "trip");
+            await AssertLinked($"/api/trips/{tripId}", "trip expense");
+
+            foreach (var path in new[]
+            {
+                $"/api/servicehistories/{service.Id}", $"/api/vehicleodometers/{reading.Id}",
+                $"/api/tripexpenses/{expense.Id}", $"/api/trips/{tripId}",
+                $"/api/routes/{route.Id}", $"/api/customers/{fleet.Customer.Id}", $"/api/drivers/{fleet.Driver.Id}"
+            })
+            {
+                using var deleted = await SendAsync(client, HttpMethod.Delete, path, null);
+                Assert.True(deleted.IsSuccessStatusCode, await deleted.Content.ReadAsStringAsync());
+            }
+
+            await using var history = testHost.CreateFleetContext();
+            Assert.True(await history.TripPricingSnapshots.AnyAsync(row => row.TripId == tripId));
+            Assert.True(await history.TripStatusHistories.AnyAsync(row => row.TripId == tripId));
+            Assert.False(await history.Trips.AnyAsync(row => row.Id == tripId));
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentLinkAndDeleteCannotLeaveServicePointingToDeletedOdometer()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = await SignInAdminAsync(testHost);
+            var now = DateTime.UtcNow;
+            var vehicle = NewVehicle("REFERENCE-RACE");
+            var reading = new VehicleOdometerHistory(vehicle.Id, now.AddDays(-2), 10000,
+                OdometerSourceTypeEnum.Service, null, null);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                db.AddRange(vehicle, reading);
+                await db.SaveChangesAsync();
+            }
+
+            var requests = await Task.WhenAll(
+                SendAsync(client, HttpMethod.Delete, $"/api/vehicleodometers/{reading.Id}", null),
+                SendAsync(client, HttpMethod.Post, "/api/servicehistories", new
+                {
+                    vehicleId = vehicle.Id, vehicleOdometerHistoryId = reading.Id,
+                    serviceDate = now.AddDays(-1), serviceType = (int)ServiceTypeEnum.OilChange
+                }));
+            using var deletion = requests[0];
+            using var insertion = requests[1];
+            Assert.Single(requests, response => response.IsSuccessStatusCode);
+
+            await using var verification = testHost.CreateFleetContext();
+            Assert.Equal(insertion.IsSuccessStatusCode,
+                await verification.ServiceHistories.AnyAsync(row => row.VehicleOdometerHistoryId == reading.Id));
+            Assert.Equal(!deletion.IsSuccessStatusCode,
+                await verification.VehicleOdometerHistories.AnyAsync(row => row.Id == reading.Id));
         }
         finally
         {
@@ -103,9 +246,17 @@ public sealed class RecordIntegrityTests
             await using (var db = testHost.CreateFleetContext())
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-                AddFleet(db, fleet);
-                db.AddRange(trip, invoice, first, second,
-                    new PaymentAllocation(first.Id, invoice.Id, 60, null), priorAllocation);
+                await AddLegacyFleetAsync(db, fleet);
+                db.AddRange(trip, first, second);
+                await db.SaveChangesAsync();
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO [Invoices] ([Id], [TripId], [CustomerId], [InvoiceNumber], [InvoiceDate], [DueDate],
+                        [FreightAmount], [GSTAmount], [TotalAmount], [Status], [IsActive], [IsDeleted], [CreatedAt])
+                    VALUES ({invoice.Id}, {trip.Id}, {fleet.Customer.Id}, {invoice.InvoiceNumber}, {invoice.InvoiceDate},
+                        {invoice.DueDate}, {invoice.FreightAmount}, {invoice.GSTAmount}, {invoice.TotalAmount},
+                        {invoice.Status.ToString()}, {true}, {false}, {invoice.CreatedAt});
+                    """);
+                db.AddRange(new PaymentAllocation(first.Id, invoice.Id, 60, null), priorAllocation);
                 await db.SaveChangesAsync();
             }
 
@@ -182,7 +333,7 @@ public sealed class RecordIntegrityTests
             await using (var db = testHost.CreateFleetContext())
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
-                AddFleet(db, fleet);
+                await AddLegacyFleetAsync(db, fleet);
                 db.AddRange(priorAssignment, trip, reading, otherReading);
                 await db.SaveChangesAsync();
             }
@@ -419,6 +570,348 @@ public sealed class RecordIntegrityTests
         }
     }
 
+    [Fact]
+    public async Task ScheduledMaintenanceUsesIndependentThresholdsAndInvalidatesDeletedInputs()
+    {
+        var chat = new RecordingCopilot();
+        await using var testHost = new FleetApiTestHost(
+            new Dictionary<string, string?> { ["Fleet:UseScheduledMaintenance"] = "true" }, chat: chat);
+        try
+        {
+            using var client = await SignInAdminAsync(testHost);
+            var vehicle = NewVehicle("SCHEDULE-VAN");
+            var now = DateTime.UtcNow;
+            var baseline = new VehicleOdometerHistory(vehicle.Id, now.AddDays(-10), 80_000,
+                OdometerSourceTypeEnum.Service, null, null);
+            var current = new VehicleOdometerHistory(vehicle.Id, now.AddDays(-1), 88_000,
+                OdometerSourceTypeEnum.Manual, null, null);
+            var service = new ServiceHistory(vehicle.Id, baseline.Id, baseline.ReadingDate, ServiceTypeEnum.OilChange,
+                null, null, 0, null, 89_000, null, null);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                db.AddRange(vehicle, baseline, current, service);
+                await db.SaveChangesAsync();
+            }
+
+            const string endpoint = "/api/vehicle-maintenance";
+            var vehiclePath = $"{endpoint}/{vehicle.Id}";
+            var types = await ReadJsonAsync(await client.GetAsync(endpoint + "/types"));
+            Assert.Equal(7, types.GetArrayLength());
+            var created = await PostAsync(client, endpoint + "/templates", new
+            {
+                vehicleTypeId = 2,
+                manufacturer = "Test",
+                model = "Van",
+                sourceReference = "Verified schedule example",
+                items = new[]
+                {
+                    new { serviceType = 3, intervalKm = 10000, intervalMonths = 12 },
+                    new { serviceType = 5, intervalKm = 15000, intervalMonths = 18 }
+                }
+            });
+            var templateId = created.GetProperty("data").GetGuid();
+            var template = Assert.Single((await ReadJsonAsync(await client.GetAsync(endpoint + "/templates"))).EnumerateArray());
+            await PostAsync(client, $"{endpoint}/templates/{templateId}/publish",
+                new { revision = template.GetProperty("revision").GetGuid() });
+            var configuration = await ReadJsonAsync(await client.GetAsync(vehiclePath + "/configuration"));
+            using (var assignment = await SendAsync(client, HttpMethod.Put, vehiclePath + "/assignment",
+                new { revision = configuration.GetProperty("revision").GetGuid(), templateId }))
+                Assert.True(assignment.IsSuccessStatusCode, await assignment.Content.ReadAsStringAsync());
+
+            configuration = await ReadJsonAsync(await client.GetAsync(vehiclePath + "/configuration"));
+            using (var change = await SendAsync(client, HttpMethod.Put, vehiclePath + "/overrides/3",
+                new { revision = configuration.GetProperty("revision").GetGuid(), intervalMonths = 6, reason = "Fleet policy" }))
+                Assert.True(change.IsSuccessStatusCode, await change.Content.ReadAsStringAsync());
+            await using (var scope = testHost.Services.CreateAsyncScope())
+                await scope.ServiceProvider.GetRequiredService<IMaintenanceScheduleService>()
+                    .RefreshAsync(true, CancellationToken.None);
+
+            var result = await ReadJsonAsync(await client.GetAsync(vehiclePath + "/status"));
+            var rows = result.GetProperty("services").EnumerateArray().ToArray();
+            var oil = Assert.Single(rows, row => row.GetProperty("serviceType").GetInt32() == 3);
+            Assert.Equal(89000, oil.GetProperty("targetOdometerKm").GetInt64());
+            Assert.Equal(1000, oil.GetProperty("remainingKm").GetInt64());
+            Assert.Equal("Workshop", oil.GetProperty("odometerSource").GetString());
+            Assert.Equal("Override", oil.GetProperty("dateSource").GetString());
+            Assert.Equal("Missing data", Assert.Single(rows, row => row.GetProperty("serviceType").GetInt32() == 5)
+                .GetProperty("status").GetString());
+
+            var overview = await ReadJsonAsync(await client.GetAsync(endpoint + "/overview"));
+            Assert.Equal(vehicle.Id, Assert.Single(overview.EnumerateArray()).GetProperty("vehicleId").GetGuid());
+            var answer = await PostAsync(client, "/api/ai/conversation",
+                new { question = "What is the next service for \"SCHEDULE-VAN\"?" });
+            Assert.Equal(2, answer.GetProperty("scheduledMaintenance").GetArrayLength());
+
+            await using (var db = testHost.CreateFleetContext())
+            {
+                var reading = await db.VehicleOdometerHistories.SingleAsync(row => row.Id == current.Id);
+                reading.SoftDelete("Test");
+                await db.SaveChangesAsync();
+            }
+
+            var stale = await ReadJsonAsync(await client.GetAsync(vehiclePath + "/status"));
+            Assert.Equal("Stale", stale.GetProperty("status").GetString());
+            Assert.All(stale.GetProperty("services").EnumerateArray(),
+                row => Assert.Equal("Stale", row.GetProperty("status").GetString()));
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task TripComparisonUsesCompletedBookingCohortAndCopilotKeepsVerifiedNumbers()
+    {
+        await using var testHost = new FleetApiTestHost(chat: new UnavailableCopilot());
+        try
+        {
+            using var client = await SignInAdminAsync(testHost);
+            var fleet = CreateFleet(new DateOnly(2026, 11, 1));
+            // 1 November in Kolkata begins at 18:30 UTC on 31 October.
+            var date = new DateTime(2026, 10, 31, 18, 30, 0, DateTimeKind.Utc);
+            var included = PlanTrip(fleet, date);
+            included.CompleteTrip(null, date.AddDays(1), 100, null, 2, 0);
+            var excluded = new Trip("TRIP-OUTSIDE", fleet.Customer.Id, fleet.Vehicle.Id, fleet.Driver.Id, null,
+                "Origin", "Destination", date.AddSeconds(-1), 400, null, null, TripTypeEnum.OneWay);
+            excluded.CompleteTrip(null, date.AddDays(1), 100, null, 2, 0);
+            var withoutDistance = new Trip("TRIP-NO-DISTANCE", fleet.Customer.Id, fleet.Vehicle.Id, fleet.Driver.Id, null,
+                "Origin", "Destination", date, 50, null, null, TripTypeEnum.OneWay);
+            withoutDistance.CompleteTrip(null, date.AddDays(1), 0, null, 2, 0);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                AddFleet(db, fleet);
+                db.AddRange(included, excluded, withoutDistance,
+                    new TripExpense(included.Id, TripExpenseTypeEnum.Toll, date, 25, null, null),
+                    new FuelEntry(included.Id, fleet.Vehicle.Id, fleet.Driver.Id, null, date, null, null,
+                        5, 100, PaymentModeEnum.Cash, null, null),
+                    new FuelEntry(withoutDistance.Id, fleet.Vehicle.Id, fleet.Driver.Id, null, date, null, null,
+                        5, 100, PaymentModeEnum.Cash, null, null));
+                await db.SaveChangesAsync();
+            }
+
+            var report = await ReadJsonAsync(await client.GetAsync(
+                "/api/analytics/vehicle-trip-comparison?from=2026-11-01&until=2026-12-01"));
+            var row = Assert.Single(report.GetProperty("vehicles").EnumerateArray());
+            Assert.Equal(2, row.GetProperty("tripCount").GetInt32());
+            Assert.Equal(125, row.GetProperty("profit").GetDecimal());
+            Assert.Equal(5, row.GetProperty("fuelCostPerKm").GetDecimal());
+
+            var answer = await PostAsync(client, "/api/ai/conversation",
+                new { question = "Compare profit and fuel cost from 2026-11-01 to 2026-11-30." });
+            Assert.Equal("provider unavailable", answer.GetProperty("explanationStatus").GetString());
+            var copilot = Assert.Single(answer.GetProperty("tripComparison").GetProperty("vehicles").EnumerateArray());
+            Assert.Equal(row.GetProperty("profit").GetDecimal(), copilot.GetProperty("profit").GetDecimal());
+            Assert.Equal(row.GetProperty("fuelCostPerKm").GetDecimal(), copilot.GetProperty("fuelCostPerKm").GetDecimal());
+
+            var followUp = await PostAsync(client, "/api/ai/conversation", new
+            {
+                question = "What about the first one?",
+                contextToken = answer.GetProperty("contextToken").GetString()
+            });
+            Assert.Equal(fleet.Vehicle.Id, Assert.Single(followUp.GetProperty("tripComparison").GetProperty("vehicles")
+                .EnumerateArray()).GetProperty("vehicleId").GetGuid());
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task ReceivablesAndCashSnapshotUseAllocatedBalancesAndShowEarlyFundingGap()
+    {
+        await using var testHost = new FleetApiTestHost();
+        try
+        {
+            using var client = await SignInAdminAsync(testHost);
+            var now = DateTime.UtcNow;
+            var today = DateOnly.FromDateTime(now);
+            var nextMonth = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+            var fleet = CreateFleet(today);
+            var trip = PlanTrip(fleet, now);
+            trip.CompleteTrip(null, now, 50, null, 2, 0);
+            var invoice = new Invoice(trip.Id, fleet.Customer.Id, "INV-CASH-TEST", today, today.AddDays(-1), 50000, 0, null);
+            var payment = new Payment(fleet.Customer.Id, "PAY-CASH-TEST", today, 20000, PaymentModeEnum.Cash, null, null);
+            var loan = new VehicleLoan(fleet.Vehicle.Id, "Test lender", 500000, 8, 36, 35000,
+                today, today.AddYears(3));
+            var installment = new EMIInstallment(loan.Id, 1, nextMonth, 35000, "Test");
+            installment.MarkAsPaid(today, 5000, 0, "Partial payment");
+
+            await using (var db = testHost.CreateFleetContext())
+            {
+                AddFleet(db, fleet);
+                db.AddRange(trip, invoice, payment, loan, installment);
+                await db.SaveChangesAsync();
+            }
+
+            var initial = await ReadJsonAsync(await client.GetAsync("/api/receivables/summary"));
+            Assert.Equal(0, initial.GetProperty("outstanding").GetDecimal());
+            await PostAsync(client, $"/api/invoices/{invoice.Id}/issue", new { });
+            await PostAsync(client, "/api/paymentallocations", new { paymentId = payment.Id, invoiceId = invoice.Id, allocatedAmount = 20000 });
+            var summary = await ReadJsonAsync(await client.GetAsync("/api/receivables/summary"));
+            Assert.Equal(30000, summary.GetProperty("outstanding").GetDecimal());
+            Assert.Equal(30000, summary.GetProperty("overdue").GetDecimal());
+            Assert.Equal(1, summary.GetProperty("customerCount").GetInt32());
+
+            var list = await ReadJsonAsync(await client.GetAsync("/api/receivables/customers?overdueOnly=true"));
+            Assert.Equal(30000, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("outstanding").GetDecimal());
+            var details = await ReadJsonAsync(await client.GetAsync($"/api/receivables/customers/{fleet.Customer.Id}/invoices"));
+            Assert.Equal(invoice.Id, Assert.Single(details.GetProperty("items").EnumerateArray()).GetProperty("invoiceId").GetGuid());
+
+            var snapshotId = Guid.NewGuid();
+            var input = new
+            {
+                snapshotId, openingBalance = 10000,
+                receipts = new[] { new { sourceId = invoice.Id, date = nextMonth.AddDays(2) } }
+            };
+            var response = await PostAsync(client, "/api/fleet-cash-forecast/snapshots", input);
+            var forecast = response.GetProperty("data");
+            Assert.Equal(30000, forecast.GetProperty("financingDue").GetDecimal());
+            Assert.Equal(30000, forecast.GetProperty("datedReceipts").GetDecimal());
+            Assert.Equal(20000, forecast.GetProperty("peakShortfall").GetDecimal());
+            Assert.Equal(nextMonth.ToString("yyyy-MM-dd"), forecast.GetProperty("minimumBalanceDate").GetString());
+            var retry = await PostAsync(client, "/api/fleet-cash-forecast/snapshots", input);
+            Assert.Equal(forecast.GetProperty("asOf").GetDateTime(), retry.GetProperty("data").GetProperty("asOf").GetDateTime());
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task AgreedRateStaysOnBookingAndInvoiceDeductionRequiresIndependentPosting()
+    {
+        await using var testHost = new FleetApiTestHost(chat: new UnavailableCopilot());
+        try
+        {
+            using var requester = await SignInAdminAsync(testHost);
+            using var approver = testHost.CreateHttpsClient();
+            const string email = "billing-approver@example.test";
+            const string password = "Fleet-Approval!2026";
+            await using (var scope = testHost.Services.CreateAsyncScope())
+                Assert.True((await scope.ServiceProvider.GetRequiredService<StaffAccounts>()
+                    .BootstrapSuperAdminAsync(email, password, CancellationToken.None)).Succeeded);
+            await LoginAsync(approver, email, password);
+
+            var now = DateTime.UtcNow;
+            var today = DateOnly.FromDateTime(now);
+            var fleet = CreateFleet(today);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                AddFleet(db, fleet);
+                await db.SaveChangesAsync();
+            }
+
+            const string agreements = "/api/trip-pricing/agreements";
+            var terms = new
+            {
+                customerId = fleet.Customer.Id, vehicleTypeId = 2, effectiveFrom = today.AddDays(-2),
+                rate = 100000, sourceReference = "Confirmed trip rate"
+            };
+            var rate = (await PostAsync(requester, agreements, terms)).GetProperty("data").GetGuid();
+            using var overlap = await SendAsync(requester, HttpMethod.Post, agreements, terms);
+            Assert.Equal(HttpStatusCode.BadRequest, overlap.StatusCode);
+            var listed = await ReadJsonAsync(await requester.GetAsync(agreements));
+            Assert.Equal(rate, Assert.Single(listed.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+            var quote = await ReadJsonAsync(await requester.GetAsync(
+                $"/api/trip-pricing/quote?customerId={fleet.Customer.Id}&vehicleId={fleet.Vehicle.Id}&bookingDate={Uri.EscapeDataString(now.ToString("O"))}"));
+            Assert.Equal(rate, quote.GetProperty("agreementId").GetGuid());
+
+            var response = await PostAsync(requester, "/api/trips", new
+            {
+                customerId = fleet.Customer.Id, vehicleId = fleet.Vehicle.Id, driverId = fleet.Driver.Id,
+                sourceLocation = "Origin", destinationLocation = "Destination", bookingDate = now,
+                freightAmount = 100000, tripType = 1
+            });
+            var tripId = response.GetProperty("data").GetProperty("id").GetGuid();
+            await PostAsync(requester, $"{agreements}/{rate}/deactivate", new { });
+            await PostAsync(requester, agreements, new
+            {
+                customerId = fleet.Customer.Id, vehicleTypeId = 2, effectiveFrom = today.AddDays(-1),
+                rate = 110000, sourceReference = "Revised trip rate"
+            });
+            var booked = await ReadJsonAsync(await requester.GetAsync($"/api/trip-pricing/bookings/{tripId}"));
+            Assert.Equal(rate, booked.GetProperty("agreementId").GetGuid());
+            Assert.Equal(100000, booked.GetProperty("bookedFreight").GetDecimal());
+
+            var invoice = new Invoice(tripId, fleet.Customer.Id, "INV-APPROVAL", today, today.AddDays(30), 100000, 0, null);
+            var payment = new Payment(fleet.Customer.Id, "PAY-APPROVAL", today, 95000, PaymentModeEnum.Cash, null, null);
+            await using (var db = testHost.CreateFleetContext())
+            {
+                var trip = await db.Trips.SingleAsync(row => row.Id == tripId);
+                trip.CompleteTrip(null, now.AddHours(1), 50, null, 1, 0);
+                invoice.Issue("Test");
+                db.AddRange(invoice, payment);
+                await db.SaveChangesAsync();
+            }
+
+            const string adjustments = "/api/invoice-adjustments";
+            var id = Guid.NewGuid();
+            object Deduction(Guid adjustmentId) => new
+            {
+                id = adjustmentId, invoiceId = invoice.Id, kind = "Deduction", amount = 10000,
+                reason = "Claim reviewed", evidenceReference = "Claim 42"
+            };
+            var reconciliationPath = $"{adjustments}/trips/{tripId}";
+            async Task<Guid> Revision(HttpClient client, Guid adjustmentId) =>
+                (await ReadJsonAsync(await client.GetAsync(adjustments))).GetProperty("items").EnumerateArray()
+                    .Single(row => row.GetProperty("id").GetGuid() == adjustmentId).GetProperty("revision").GetGuid();
+
+            await PostAsync(requester, adjustments, Deduction(id));
+            var pending = await ReadJsonAsync(await requester.GetAsync(reconciliationPath));
+            Assert.Equal(10000, pending.GetProperty("pendingDeductions").GetDecimal());
+            Assert.Equal(100000, pending.GetProperty("billedAmount").GetDecimal());
+            var revision = await Revision(requester, id);
+            using var selfApproval = await SendAsync(requester, HttpMethod.Post, $"{adjustments}/{id}/review",
+                new { revision, approve = true });
+            Assert.Equal(HttpStatusCode.BadRequest, selfApproval.StatusCode);
+            await PostAsync(approver, $"{adjustments}/{id}/review", new { revision, approve = true });
+            await PostAsync(requester, "/api/paymentallocations", new { paymentId = payment.Id, invoiceId = invoice.Id, allocatedAmount = 95000 });
+            using var stale = await SendAsync(approver, HttpMethod.Post, $"{adjustments}/{id}/post",
+                new { revision = await Revision(approver, id), effectiveDate = today });
+            Assert.Equal(HttpStatusCode.BadRequest, stale.StatusCode);
+
+            var updatedId = Guid.NewGuid();
+            await PostAsync(requester, adjustments, Deduction(updatedId));
+            await PostAsync(approver, $"{adjustments}/{updatedId}/review",
+                new { revision = await Revision(approver, updatedId), approve = true });
+            var posting = new { revision = await Revision(approver, updatedId), effectiveDate = today };
+            await PostAsync(approver, $"{adjustments}/{updatedId}/post", posting);
+            await PostAsync(approver, $"{adjustments}/{updatedId}/post", posting);
+
+            var posted = await ReadJsonAsync(await requester.GetAsync(reconciliationPath));
+            Assert.Equal(90000, posted.GetProperty("billedAmount").GetDecimal());
+            Assert.Equal(10000, posted.GetProperty("postedDeductions").GetDecimal());
+            Assert.Equal(5000, posted.GetProperty("creditBalance").GetDecimal());
+            var balances = await ReadJsonAsync(await requester.GetAsync("/api/receivables/summary"));
+            Assert.Equal(0, balances.GetProperty("outstanding").GetDecimal());
+
+            var copilot = await PostAsync(requester, "/api/ai/conversation",
+                new { question = "Why was INV-APPROVAL billed differently from the booked amount?" });
+            Assert.Equal("provider unavailable", copilot.GetProperty("explanationStatus").GetString());
+            Assert.Equal(posted.GetProperty("billedAmount").GetDecimal(),
+                copilot.GetProperty("billingReconciliation").GetProperty("billedAmount").GetDecimal());
+
+            var queue = await PostAsync(requester, "/api/ai/conversation",
+                new { question = "Show posted invoice adjustments." });
+            Assert.Equal(updatedId, Assert.Single(queue.GetProperty("adjustmentStatus").GetProperty("requests")
+                .EnumerateArray()).GetProperty("id").GetGuid());
+        }
+        finally
+        {
+            await testHost.DeleteTestDatabasesAsync();
+        }
+    }
+
+    private sealed class UnavailableCopilot : IChatService
+    {
+        public Task<string> AskAsync(string prompt, CancellationToken cancellationToken = default,
+            IReadOnlyList<string>? recentQuestions = null, string? maintenanceContext = null) =>
+            throw new TimeoutException();
+    }
+
     private sealed class RecordingCopilot : IChatService
     {
         public int CallCount { get; private set; }
@@ -446,6 +939,22 @@ public sealed class RecordIntegrityTests
 
     private static void AddFleet(FleetDbContext db, FleetRecords fleet) =>
         db.AddRange(fleet.Customer, fleet.Driver, fleet.Vehicle, fleet.OtherVehicle);
+
+    private static async Task AddLegacyFleetAsync(FleetDbContext db, FleetRecords fleet)
+    {
+        db.AddRange(fleet.Customer, fleet.Driver);
+        await db.SaveChangesAsync();
+        foreach (var vehicle in new[] { fleet.Vehicle, fleet.OtherVehicle })
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [Vehicles] ([Id], [VehicleNumber], [Manufacturer], [Model], [ManufacturingYear],
+                    [VehicleType], [OwnershipType], [FuelType], [VehicleStatus], [PurchasePrice], [CurrentOdometer],
+                    [IsActive], [IsDeleted], [CreatedAt])
+                VALUES ({vehicle.Id}, {vehicle.VehicleNumber}, {vehicle.Manufacturer}, {vehicle.Model},
+                    {vehicle.ManufacturingYear}, {vehicle.VehicleType.ToString()}, {vehicle.OwnershipType.ToString()},
+                    {vehicle.FuelType.ToString()}, {vehicle.VehicleStatus.ToString()}, {vehicle.PurchasePrice},
+                    {vehicle.CurrentOdometer}, {vehicle.IsActive}, {vehicle.IsDeleted}, {vehicle.CreatedAt});
+                """);
+    }
 
     private static Trip PlanTrip(FleetRecords fleet, DateTime now) => new(
         "TRIP-INTEGRITY", fleet.Customer.Id, fleet.Vehicle.Id, fleet.Driver.Id, null, "Origin", "Destination",

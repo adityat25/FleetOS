@@ -15,6 +15,7 @@ import { column, valueLabel } from '../../shared/records';
 import { Table } from '../../shared/table';
 import { Loading, MetricCard, PageHeader, readableLabel, State } from '../../shared/ui';
 import { MaintenancePredictions } from './maintenance-predictions';
+import { ReceivablesSummary } from '../reports/receivables';
 import type {
   FleetKpis,
   FleetSummary,
@@ -110,6 +111,7 @@ export class Distribution {
     MatButtonModule,
     MatIconModule,
     MaintenancePredictions,
+    ReceivablesSummary,
     MetricCard,
     PageHeader,
     RouterLink,

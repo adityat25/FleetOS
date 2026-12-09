@@ -16,7 +16,8 @@ namespace FleetOS.API.Controllers.AI;
 public sealed partial class AIController(
     IChatService chat,
     IDashboardService dashboard,
-    IAuthorizationService authorization) : BaseController
+    IAuthorizationService authorization,
+    FleetCopilotCoordinator coordinator) : BaseController
 {
     private static readonly JsonSerializerOptions ContextJson = new(JsonSerializerDefaults.Web);
 
@@ -37,6 +38,12 @@ public sealed partial class AIController(
     {
         if (string.IsNullOrWhiteSpace(request.Question))
             return BadRequest(new { message = "Enter a question." });
+
+        if (request.Question.Length > 2000)
+            return BadRequest(new { message = "Questions must be 2,000 characters or fewer." });
+
+        if (await coordinator.AnswerAsync(User, request, cancellationToken) is { } decision)
+            return decision.Forbidden ? Forbid() : decision.Response!;
 
         var question = request.Question.Trim();
         var recentQuestions = (request.RecentQuestions ?? [])
@@ -79,8 +86,20 @@ public sealed partial class AIController(
             }), ContextJson);
         }
 
-        var answer = await chat.AskAsync(question, cancellationToken, recentQuestions, maintenanceContext);
-        return new ChatResponseDto { Answer = answer, MaintenancePredictions = predictions };
+        try
+        {
+            var answer = await chat.AskAsync(question, cancellationToken, recentQuestions, maintenanceContext);
+            return new ChatResponseDto { Answer = answer, MaintenancePredictions = predictions };
+        }
+        catch (ChatProviderUnavailableException)
+        {
+            return new ChatResponseDto
+            {
+                Answer = "Fleet Copilot’s explanation is temporarily unavailable.",
+                MaintenancePredictions = predictions,
+                ExplanationStatus = "provider unavailable"
+            };
+        }
     }
 
     [GeneratedRegex(@"\b(maintenance|servic(e|ed|es|ing)|odometer|breakdowns?|risk score|due next)\b", RegexOptions.IgnoreCase)]

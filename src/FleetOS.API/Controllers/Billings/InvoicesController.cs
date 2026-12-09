@@ -1,4 +1,4 @@
-﻿using FleetOS.Application.Authentication;
+using FleetOS.Application.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using FleetOS.API.Common;
 using FleetOS.Application.Common.Pagination;
@@ -76,6 +76,10 @@ public sealed class InvoicesController
                     request,
                     cancellationToken));
     }
+
+    [HttpPost("{id:guid}/issue")]
+    public async Task<IActionResult> Issue(Guid id, CancellationToken cancellationToken) =>
+        HandleResponse(await _invoiceService.IssueAsync(id, User.Identity?.Name ?? "Staff", cancellationToken));
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult>

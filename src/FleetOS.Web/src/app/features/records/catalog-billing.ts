@@ -19,6 +19,7 @@ const customer = reference('customerId', 'Customer', {
   resource: 'customers',
   labelKey: 'customerName',
   billingLookup: 'customers',
+  includeArchived: true,
 });
 const trip = reference('tripId', 'Completed trip', {
   resource: 'trips',
@@ -84,7 +85,19 @@ export function billingRecords(paymentMode: readonly Option[]) {
       create: [trip, customer, date('invoiceDate'), ...invoiceFields],
       edit: invoiceFields,
       write,
-      extras: [c('paidAmount', 'Paid', 'money')],
+      extras: [
+        c('paidAmount', 'Paid', 'money'),
+        c('postedAdjustmentTotal', 'Posted adjustments', 'money'),
+        c('creditBalance', 'Credit balance', 'money'),
+      ],
+      actions: [
+        {
+          label: 'Issue invoice',
+          path: 'issue',
+          applies: (row) => !row['issuedAt'] && (row['status'] === 1 || row['status'] === 6),
+          fields: [],
+        },
+      ],
       canEdit: (row) => row['status'] !== 4,
       canDelete: (row) => row['status'] === 1,
       collections: [

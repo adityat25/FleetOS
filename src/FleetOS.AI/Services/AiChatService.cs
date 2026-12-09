@@ -10,15 +10,21 @@ namespace FleetOS.AI.Services;
 
 public sealed class AiChatService : IChatService
 {
-    private readonly ChatClient _chatClient;
+    private readonly Lazy<ChatClient> _chatClient;
 
     public AiChatService(IOptions<AiOptions> options)
     {
-        var settings = options.Value;
-        var client = new OpenAIClient(
-            new ApiKeyCredential(settings.ApiKey),
-            new OpenAIClientOptions { Endpoint = new Uri(settings.BaseUrl) });
-        _chatClient = client.GetChatClient(settings.ChatModel);
+        _chatClient = new Lazy<ChatClient>(() =>
+        {
+            var settings = options.Value;
+            if (string.IsNullOrWhiteSpace(settings.ApiKey) || string.IsNullOrWhiteSpace(settings.ChatModel) ||
+                !Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var endpoint))
+                throw new ChatProviderUnavailableException();
+            var client = new OpenAIClient(
+                new ApiKeyCredential(settings.ApiKey),
+                new OpenAIClientOptions { Endpoint = endpoint });
+            return client.GetChatClient(settings.ChatModel);
+        });
     }
 
     public async Task<string> AskAsync(
@@ -34,10 +40,10 @@ public sealed class AiChatService : IChatService
                 "Earlier questions, oldest first:\n" + string.Join("\n", recentQuestions)));
         }
         if (maintenanceContext is not null)
-            messages.Add(new UserChatMessage("FleetOS maintenance estimates in dashboard order:\n" + maintenanceContext));
+            messages.Add(new UserChatMessage("Authorized FleetOS records in display order:\n" + maintenanceContext));
         messages.Add(new UserChatMessage(prompt));
 
-        var response = await _chatClient.CompleteChatAsync(messages, null, cancellationToken);
+        var response = await _chatClient.Value.CompleteChatAsync(messages, null, cancellationToken);
         return string.Concat(response.Value.Content.Select(part => part.Text));
     }
 }

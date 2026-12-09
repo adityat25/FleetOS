@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Enums;
+using FleetOS.Domain.Enums;
 
 namespace FleetOS.Application.Features.Billings.DTOs;
 
@@ -10,6 +10,9 @@ public class InvoiceDto
         set;
     }
     public bool IsActive { get; set; }
+    public DateTime? IssuedAt { get; set; }
+    public decimal PostedAdjustmentTotal { get; set; }
+    public decimal CreditBalance { get; set; }
 
     public Guid TripId
     {

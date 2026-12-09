@@ -8,6 +8,30 @@ namespace FleetOS.Domain.Entities.Vehicles;
 public sealed class Vehicle : BaseEntity<Guid>
 {
     public VehicleTypeEnum VehicleType { get; private set; }
+    public int VehicleTypeId { get; private set; }
+    public Guid? MaintenanceTemplateId { get; private set; }
+    public string? EngineVariant { get; private set; }
+    public string? OperatingProfile { get; private set; }
+    public Guid MaintenanceConfigurationRevision { get; private set; }
+    public Guid MaintenanceInputVersion { get; private set; }
+    public Guid? MaintenanceCalculatedVersion { get; private set; }
+    public DateOnly? MaintenanceCalculatedOn { get; private set; }
+
+    public void ConfigureMaintenance(Guid? templateId, string? variant, string? profile, string actor)
+    {
+        MaintenanceTemplateId = templateId;
+        EngineVariant = variant;
+        OperatingProfile = profile;
+        MaintenanceConfigurationRevision = Guid.NewGuid();
+        MaintenanceInputVersion = Guid.NewGuid();
+        SetUpdated(actor);
+    }
+
+    public void MarkMaintenanceCalculated(DateOnly date)
+    {
+        MaintenanceCalculatedVersion = MaintenanceInputVersion;
+        MaintenanceCalculatedOn = date;
+    }
     public VehicleOwnershipTypeEnum OwnershipType { get; private set; }
     public string VehicleNumber { get; private set; } = null!;
     public string? RegistrationNumber { get; private set; }
@@ -86,6 +110,7 @@ public sealed class Vehicle : BaseEntity<Guid>
             throw new ArgumentException("Choose a valid vehicle category.");
 
         VehicleType = details.VehicleType;
+        VehicleTypeId = (int)details.VehicleType;
         OwnershipType = details.OwnershipType;
         VehicleNumber = details.VehicleNumber;
         RegistrationNumber = details.RegistrationNumber;

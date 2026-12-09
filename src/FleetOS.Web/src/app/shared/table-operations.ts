@@ -12,12 +12,16 @@ import { Modal, Notifications } from './ui';
 const labels: Record<TableOperation, string> = {
   activate: 'Activate',
   deactivate: 'Deactivate',
+  archive: 'Archive',
+  restore: 'Restore',
   delete: 'Delete',
 };
 
 const completed: Record<TableOperation, string> = {
   activate: 'activated',
   deactivate: 'deactivated',
+  archive: 'archived',
+  restore: 'restored',
   delete: 'deleted',
 };
 
@@ -36,6 +40,9 @@ interface Command {
       <app-modal [title]="labels[current.operation] + ' ' + subject(current)" [busy]="busy()" (dismissed)="close()">
         <div class="stack">
           <p>{{ labels[current.operation] }} {{ subject(current) }}?</p>
+          @if (current.operation === 'archive') {
+            <p>Archived records are unavailable for new trips. Their history stays visible.</p>
+          }
           <div class="form-actions">
             <button mat-stroked-button type="button" [disabled]="busy()" (click)="close()">Cancel</button>
             <button mat-flat-button type="button" [class.material-danger]="current.operation === 'delete'"
@@ -62,7 +69,9 @@ export class TableOperations {
     if (rows.length) {
       this.command.set({ operation, rows, run });
     } else if (operation !== 'delete') {
-      this.notifications.show(`The selection is already ${operation === 'activate' ? 'active' : 'inactive'}.`);
+      const active = operation === 'activate' || operation === 'restore';
+      const state = active ? 'active' : operation === 'archive' ? 'archived' : 'inactive';
+      this.notifications.show(`The selection is already ${state}.`);
     }
   }
 
@@ -111,12 +120,16 @@ export class TableOperations {
       <mat-icon iconPositionEnd aria-hidden="true">expand_more</mat-icon>
     </button>
     <mat-menu #menu="matMenu">
-      <button mat-menu-item type="button" [disabled]="!activation()" (click)="chosen.emit('activate')">
-        <mat-icon aria-hidden="true">check_circle</mat-icon>Activate
-      </button>
-      <button mat-menu-item type="button" [disabled]="!activation()" (click)="chosen.emit('deactivate')">
-        <mat-icon aria-hidden="true">block</mat-icon>Deactivate
-      </button>
+      @if (activation()) {
+        <button mat-menu-item type="button" (click)="chosen.emit(archive() ? 'restore' : 'activate')">
+          <mat-icon aria-hidden="true">{{ archive() ? 'unarchive' : 'check_circle' }}</mat-icon>
+          {{ archive() ? 'Restore' : 'Activate' }}
+        </button>
+        <button mat-menu-item type="button" (click)="chosen.emit(archive() ? 'archive' : 'deactivate')">
+          <mat-icon aria-hidden="true">{{ archive() ? 'archive' : 'block' }}</mat-icon>
+          {{ archive() ? 'Archive' : 'Deactivate' }}
+        </button>
+      }
       <button mat-menu-item type="button" [disabled]="!delete()" (click)="chosen.emit('delete')">
         <mat-icon aria-hidden="true">delete</mat-icon>Delete
       </button>
@@ -126,6 +139,7 @@ export class TableOperations {
 export class TableBulkActions {
   readonly disabled = input(false);
   readonly activation = input(false);
+  readonly archive = input(false);
   readonly delete = input(false);
   readonly chosen = output<TableOperation>();
 }

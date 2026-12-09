@@ -150,6 +150,10 @@ html {
   }
 }
 
+.cdk-global-overlay-wrapper > .cdk-overlay-pane:has(> .fleet-snackbar) {
+  align-self: center;
+}
+
 .fleet-snackbar {
   @include mat.snack-bar-overrides((
     button-color: var(--color-sidebar-active),

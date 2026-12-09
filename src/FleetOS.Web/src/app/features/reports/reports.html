@@ -8,6 +8,13 @@
       >{{ item.title }}</a
     >
   }
+  @if (canCompareVehicles) {
+    <a routerLink="/reports/vehicle-comparison" mat-tab-link>Vehicle comparison</a>
+    <a routerLink="/reports/receivables" mat-tab-link>Receivables</a>
+    <a routerLink="/reports/cash-forecast" mat-tab-link>Cash forecast</a>
+    <a routerLink="/reports/customer-rates" mat-tab-link>Customer rates</a>
+    <a routerLink="/reports/invoice-adjustments" mat-tab-link>Invoice adjustments</a>
+  }
 </nav>
 <mat-tab-nav-panel #reportPanel class="stack">
   @let data = state();

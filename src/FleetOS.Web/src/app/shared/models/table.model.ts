@@ -8,7 +8,7 @@ export interface TableBulkContext {
   $implicit: readonly DataRow[];
 }
 
-export type TableOperation = 'activate' | 'deactivate' | 'delete';
+export type TableOperation = 'activate' | 'deactivate' | 'archive' | 'restore' | 'delete';
 
 export interface TableFilter {
   key: string;

@@ -19,6 +19,7 @@ import type { DataRow } from '../../shared/models/records.model';
 import { guid, recordPath } from '../../shared/records';
 import { Loading, Notifications, PageHeader, State } from '../../shared/ui';
 import { catalog } from './catalog';
+import type { VehicleTypeOption } from '../maintenance/maintenance.models';
 import type { RecordResource } from './models/record-catalog.model';
 import type { RecordPayload, RecordSaveResponse } from './models/record-form.model';
 import { RecordForm } from './record-form';
@@ -49,6 +50,7 @@ export class RecordEditor {
     () => (this.id() ? 'Edit ' : 'Add ') + this.resource.singular.toLowerCase(),
   );
   protected readonly busy = signal(false);
+  protected readonly rateMessage = signal('');
   protected readonly error = signal<ApiError | null>(null);
   private readonly refresh = signal(0);
   private readonly query = computed(() => ({ id: this.id(), refresh: this.refresh() }));
@@ -61,6 +63,21 @@ export class RecordEditor {
       ),
     ),
   );
+  private readonly vehicleTypeLookup = toSignal(toObservable(this.state).pipe(
+    switchMap((state) => {
+      if (this.resource.key !== 'vehicles' || state?.state !== 'ready') return of(null);
+      const current = state.data?.['vehicleType'];
+      const params: Record<string, number> = typeof current === 'number' ? { includeId: current } : {};
+      return load(this.api.get<readonly VehicleTypeOption[]>('vehicle-maintenance/types', params));
+    }),
+  ));
+  protected readonly fields = computed(() => {
+    const fields = this.id() ? this.config.edit ?? [] : this.config.create;
+    const lookup = this.vehicleTypeLookup();
+    if (lookup?.state !== 'ready') return fields;
+    const options = lookup.data.map((type) => ({ value: type.id, label: type.name }));
+    return fields.map((field) => field.key === 'vehicleType' ? { ...field, options } : field);
+  });
   protected readonly missingRecord = missingRecord;
 
   canLeave(): boolean | Observable<boolean> {
@@ -83,6 +100,39 @@ export class RecordEditor {
     this.refresh.update((value) => value + 1);
   }
 
+  protected applyQuote(): void {
+    const editor = this.editor();
+    if (!editor || this.busy()) return;
+    const fields = editor.form.controls;
+    const customerId = fields['customerId'].value;
+    const vehicleId = fields['vehicleId'].value;
+    const routeId = fields['routeId'].value;
+    const bookingDate = fields['bookingDate'].value;
+    if (typeof customerId !== 'string' || !customerId || typeof vehicleId !== 'string' ||
+      !vehicleId || !(bookingDate instanceof Date) || Number.isNaN(bookingDate.getTime())) {
+      this.rateMessage.set('Choose a customer, vehicle, and booking date to look up an agreed rate.');
+      return;
+    }
+
+    this.busy.set(true);
+    this.rateMessage.set('');
+    this.api.get<{ rate: number; currency: string; version: number; sourceReference: string } | null>(
+      'trip-pricing/quote',
+      { customerId, vehicleId, bookingDate: bookingDate.toISOString(), ...(typeof routeId === 'string' && routeId ? { routeId } : {}) },
+    ).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false))).subscribe({
+      next: (quote) => {
+        if (!quote) {
+          this.rateMessage.set('No confirmed rate matches this booking. Enter the agreed trip charge.');
+          return;
+        }
+        fields['freightAmount'].setValue(quote.rate);
+        editor.form.markAsDirty();
+        this.rateMessage.set('Applied rate agreement version ' + quote.version + ' · ' + quote.sourceReference);
+      },
+      error: (failure: unknown) => this.rateMessage.set(readError(failure).message),
+    });
+  }
+
   protected save(payload: RecordPayload): void {
     if (this.busy()) return;
     this.busy.set(true);
@@ -92,7 +142,7 @@ export class RecordEditor {
       .send<RecordSaveResponse>(
         id ? 'PUT' : 'POST',
         recordPath(this.endpoint, id ?? undefined),
-        payload,
+        this.resource.key === 'vehicles' ? { ...payload, updateMaintenanceApplicability: true } : payload,
       )
       .pipe(
         takeUntilDestroyed(this.destroy),

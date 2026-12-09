@@ -1,0 +1,88 @@
+<app-page-header title="Invoice adjustments" description="Request, review, and post charges and deductions against issued invoices.">
+  <a mat-stroked-button routerLink="/reports">All reports</a>
+</app-page-header>
+<div class="stack">
+  <section class="card card-padding stack">
+    <h2>Request adjustment</h2>
+    <form class="stack" #entry="ngForm" (ngSubmit)="request()">
+      <div class="cluster">
+        <app-reference-picker id="adjustment-invoice" label="Issued invoice" [reference]="invoiceReference"
+          [value]="invoiceId" (optionChange)="invoiceId = $event?.id ?? null" />
+        <label>Kind
+          <select name="kind" [(ngModel)]="kind"><option>Deduction</option><option>Charge</option></select>
+        </label>
+        <label>Amount (₹) <input name="amount" type="number" step="0.01" min="0.01" [(ngModel)]="amount" required /></label>
+        <label>Reason <input name="reason" maxlength="600" [(ngModel)]="reason" required /></label>
+        <label>Evidence reference <input name="evidence" maxlength="350" [(ngModel)]="evidenceReference" required /></label>
+      </div>
+      <div class="form-actions">
+        <button mat-flat-button type="submit" [disabled]="busy() || entry.invalid || !invoiceId">Submit for review</button>
+      </div>
+    </form>
+    @if (error()) { <p role="alert" class="alert alert-error">{{ error() }}</p> }
+  </section>
+  <section class="card card-padding stack">
+    <h2>Approval queue and history</h2>
+    <div class="cluster">
+      <label>State
+        <select [ngModel]="selectedState()" (ngModelChange)="filter($event)">
+          <option value="">All states</option>
+          <option>Pending</option>
+          <option>Approved</option>
+          <option>Posted</option>
+          <option>Rejected</option>
+          <option>Stale</option>
+        </select>
+      </label>
+      @if (invoiceFilter()) {
+        <button mat-stroked-button type="button" (click)="clearInvoice()">Show all invoices</button>
+      }
+    </div>
+    @let response = resources();
+    @if (response && response.state === 'ready') {
+      @for (row of response.data.items; track row.id) {
+        <article class="card card-padding stack">
+          <div class="cluster">
+            <strong>{{ row.kind }} · {{ row.amount | currency: 'INR' }}</strong>
+            <a [routerLink]="['/billing/invoices', row.invoiceId]">{{ row.invoiceNumber }}</a>
+            <app-badge [text]="row.state" />
+          </div>
+          <dl class="detail-grid">
+            <div><dt>Requested</dt><dd>{{ row.requestedAt | date: 'd MMM yyyy, h:mm a' : '+0530' }} IST</dd></div>
+            <div><dt>Reason</dt><dd>{{ row.reason }}</dd></div>
+            <div><dt>Evidence</dt><dd>{{ row.evidenceReference }}</dd></div>
+            <div><dt>Original total at request</dt><dd>{{ row.beforeTotal | currency: 'INR' }}</dd></div>
+            @if (row.afterTotal !== null) {
+              <div><dt>Total after posting</dt><dd>{{ row.afterTotal | currency: 'INR' }}</dd></div>
+              <div><dt>Effective date</dt><dd>{{ row.effectiveDate | date: 'd MMM yyyy' }}</dd></div>
+            }
+            @if (row.reviewNote) {
+              <div><dt>Review note</dt><dd>{{ row.reviewNote }}</dd></div>
+            }
+          </dl>
+          @if (staff()?.id !== row.requestedBy) {
+            @if (row.state === 'Pending') {
+              <div class="cluster">
+                <label>Review note <input [ngModel]="reviewNotes[row.id] ?? ''" (ngModelChange)="reviewNotes[row.id] = $event" maxlength="600" /></label>
+                <button mat-flat-button type="button" [disabled]="busy()" (click)="review(row, true)">Approve</button>
+                <button mat-stroked-button type="button" [disabled]="busy() || !reviewNotes[row.id]" (click)="review(row, false)">Reject</button>
+              </div>
+            } @else if (row.state === 'Approved') {
+              <div class="cluster">
+                <label>Effective date <input type="date" [ngModel]="effectiveDates[row.id] ?? ''" (ngModelChange)="effectiveDates[row.id] = $event" /></label>
+                <button mat-flat-button type="button" [disabled]="busy() || !effectiveDates[row.id]" (click)="post(row)">Post adjustment</button>
+              </div>
+            }
+          }
+        </article>
+      } @empty {
+        <app-state title="No invoice adjustments match this filter" />
+      }
+      <app-pagination [page]="response.data" (pageChange)="page($event)" (sizeChange)="size($event)" />
+    } @else if (response && response.state === 'error') {
+      <app-state title="Invoice adjustments unavailable" kind="error" [message]="response.error" />
+    } @else {
+      <app-loading label="Loading invoice adjustments" />
+    }
+  </section>
+</div>

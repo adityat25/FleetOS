@@ -1,4 +1,3 @@
-import { CdkTrapFocus } from '@angular/cdk/a11y';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -8,7 +7,6 @@ import {
   Injectable,
   input,
   output,
-  signal,
   TemplateRef,
   ViewContainerRef,
   viewChild,
@@ -16,15 +14,9 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatChipsModule } from '@angular/material/chips';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule, MatDialogState } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import {
-  MatSnackBar,
-  MatSnackBarAction,
-  MatSnackBarActions,
-  MatSnackBarLabel,
-  MatSnackBarRef,
-} from '@angular/material/snack-bar';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { defer, filter, finalize, map, type Observable } from 'rxjs';
 
 @Component({
@@ -235,68 +227,78 @@ export class Modal {
 }
 
 @Component({
-  selector: 'app-discard-changes-snack-bar',
-  imports: [CdkTrapFocus, MatButtonModule, MatSnackBarAction, MatSnackBarActions, MatSnackBarLabel],
+  selector: 'app-discard-changes-dialog',
+  imports: [MatButtonModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(keydown.escape)': 'cancel($event)' },
   template: `
-    <div matSnackBarLabel>Discard your unsaved changes?</div>
-    <div matSnackBarActions cdkTrapFocus [cdkTrapFocusAutoCapture]="opened()">
-      <button mat-button matSnackBarAction type="button" cdkFocusInitial (click)="cancel()">
+    <header class="modal-header">
+      <h2 mat-dialog-title>Discard unsaved changes?</h2>
+    </header>
+    <mat-dialog-content class="discard-message">
+      Your changes to this record will be lost.
+    </mat-dialog-content>
+    <mat-dialog-actions align="end" class="discard-actions">
+      <button mat-stroked-button class="discard-keep-editing" type="button" [mat-dialog-close]="false">
         Keep editing
       </button>
-      <button mat-button matSnackBarAction type="button" (click)="ref.dismissWithAction()">
-        Discard
+      <button mat-flat-button class="material-danger" type="button" [mat-dialog-close]="true">
+        Discard changes
       </button>
-    </div>
+    </mat-dialog-actions>
   `,
   styles: `
     :host {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
+      flex-direction: column;
+      min-block-size: 0;
+      --discard-padding: clamp(1rem, 5vw, 1.5rem);
     }
-    [matSnackBarLabel] { flex: 1 1 12rem; }
-    [matSnackBarActions] { margin-inline-start: auto; }
+    .modal-header {
+      padding: var(--discard-padding) var(--discard-padding) 0;
+      border-block-end: 0;
+    }
+    .discard-message {
+      padding: var(--space-3) var(--discard-padding) var(--space-5);
+    }
+    .discard-actions {
+      gap: var(--space-2) var(--space-3);
+      padding: 0 var(--discard-padding) var(--discard-padding);
+    }
+    .discard-actions button + button { margin-inline-start: 0; }
   `,
 })
-class DiscardChangesSnackBar {
-  protected readonly ref = inject<MatSnackBarRef<DiscardChangesSnackBar>>(MatSnackBarRef);
-  protected readonly opened = signal(false);
-
-  constructor() {
-    this.ref.afterOpened().pipe(takeUntilDestroyed()).subscribe(() => this.opened.set(true));
-  }
-
-  protected cancel(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    this.ref.dismiss();
-  }
-}
+class DiscardChangesDialog {}
 
 @Injectable({ providedIn: 'root' })
 export class Notifications {
   private readonly snackbar = inject(MatSnackBar);
+  private readonly dialogs = inject(MatDialog);
 
   show(text: string, error = false): void {
     this.snackbar.open(text, 'Dismiss', {
       duration: error ? 12000 : 6000,
-      horizontalPosition: 'end',
+      horizontalPosition: 'center',
       panelClass: error ? ['fleet-snackbar', 'fleet-snackbar-error'] : 'fleet-snackbar',
     });
   }
 
   confirmDiscard(): Observable<boolean> {
     return defer(() => {
-      const ref = this.snackbar.openFromComponent(DiscardChangesSnackBar, {
-        duration: 0,
-        horizontalPosition: 'end',
-        panelClass: 'fleet-snackbar',
+      const ref = this.dialogs.open<DiscardChangesDialog, void, boolean>(DiscardChangesDialog, {
+        width: '30rem',
+        maxWidth: 'calc(100vw - 2rem)',
+        maxHeight: 'calc(100dvh - 2rem)',
+        autoFocus: '.discard-keep-editing',
+        restoreFocus: true,
+        closeOnNavigation: false,
+        backdropClass: 'fleet-overlay-backdrop',
+        panelClass: 'fleet-dialog-panel',
       });
-      return ref.afterDismissed().pipe(
-        map(({ dismissedByAction }) => dismissedByAction),
-        finalize(() => ref.dismiss()),
+      return ref.afterClosed().pipe(
+        map((discard) => discard === true),
+        finalize(() => {
+          if (ref.getState() === MatDialogState.OPEN) ref.close(false);
+        }),
       );
     });
   }

@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Common;
+using FleetOS.Domain.Common;
 using FleetOS.Domain.Entities.Customers;
 using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Enums;
@@ -66,6 +66,10 @@ public sealed class Invoice
     public decimal OutstandingAmount =>
         TotalAmount -
         PaidAmount;
+
+    public DateTime? IssuedAt { get; private set; }
+    public decimal PostedAdjustmentTotal { get; private set; }
+    public decimal CreditBalance => Math.Max(0, PaidAmount - TotalAmount);
 
     public InvoiceStatusEnum Status
     {
@@ -181,9 +185,7 @@ public sealed class Invoice
         GSTAmount =
             gstAmount;
 
-        TotalAmount =
-            freightAmount +
-            gstAmount;
+        TotalAmount = freightAmount + gstAmount + PostedAdjustmentTotal;
 
         Remarks =
             remarks;
@@ -193,6 +195,19 @@ public sealed class Invoice
 
         SetUpdated(
             updatedBy);
+    }
+
+    public void PostAdjustment(decimal delta, string actor)
+    {
+        PostedAdjustmentTotal += delta;
+        TotalAmount += delta;
+        RefreshStatus(actor);
+    }
+
+    public void Issue(string actor)
+    {
+        IssuedAt ??= DateTime.UtcNow;
+        RefreshStatus(actor);
     }
 
     public void RefreshStatus(
@@ -205,14 +220,18 @@ public sealed class Invoice
             return;
         }
 
-        if (OutstandingAmount <=
-            0)
+        var paid = PaidAmount;
+        if (paid > 0)
+            IssuedAt ??= DateTime.UtcNow;
+
+        if (!IssuedAt.HasValue)
+            Status = InvoiceStatusEnum.Draft;
+        else if (TotalAmount - paid <= 0)
         {
             Status =
                 InvoiceStatusEnum.Paid;
         }
-        else if (
-            PaidAmount > 0)
+        else if (paid > 0)
         {
             Status =
                 InvoiceStatusEnum.PartiallyPaid;
@@ -227,8 +246,7 @@ public sealed class Invoice
         }
         else
         {
-            Status =
-                InvoiceStatusEnum.Draft;
+            Status = InvoiceStatusEnum.Generated;
         }
 
         SetUpdated(

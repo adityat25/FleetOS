@@ -1,4 +1,4 @@
-﻿using FleetOS.Application.Features.Analytics.Interfaces;
+using FleetOS.Application.Features.Analytics.Interfaces;
 using FleetOS.Application.Features.Billings.Interfaces;
 using FleetOS.Application.Features.Customers.Interfaces;
 using FleetOS.Application.Features.Dashboard.Interfaces;
@@ -39,6 +39,7 @@ public static class InfrastructureExtensions
         services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<FleetDbContext>());
         services.AddScoped(typeof(IRepository<>), typeof(EfRepository<>));
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddScoped<IVehicleTripComparison, VehicleTripComparison>();
         services.AddScoped<IDashboardRepository, DashboardRepository>();
         services.AddScoped<IDriverAssignmentRepository, DriverAssignmentRepository>();
         services.AddScoped<IDriverDocumentRepository, DriverDocumentRepository>();
@@ -59,6 +60,8 @@ public static class InfrastructureExtensions
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IVehicleService, VehicleService>();
+        services.AddSingleton<FleetCalendar>();
+        services.AddScoped<IMaintenanceScheduleService, MaintenanceScheduleService>();
         services.AddScoped<IVehicleDocumentService, VehicleDocumentService>();
         services.AddScoped<IVehicleLoanService, VehicleLoanService>();
         services.AddScoped<IVehicleOdometerService, VehicleOdometerService>();
@@ -77,6 +80,11 @@ public static class InfrastructureExtensions
         services.AddScoped<ICustomerService, CustomerService>();
 
         services.AddScoped<IInvoiceService, InvoiceService>();
+        services.AddScoped<TripPricingService>();
+        services.AddScoped<ITripPricingService>(provider => provider.GetRequiredService<TripPricingService>());
+        services.AddScoped<IReceivablesService, ReceivablesService>();
+        services.AddScoped<IInvoiceAdjustmentService, InvoiceAdjustmentService>();
+        services.AddScoped<IFleetCashForecastService, FleetCashForecastService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IPaymentAllocationService, PaymentAllocationService>();
         services.AddScoped<IEMIInstallmentService, EMIInstallmentService>();

@@ -1,4 +1,4 @@
-﻿using FleetOS.Application.Common.Pagination;
+using FleetOS.Application.Common.Pagination;
 using FleetOS.Application.Features.Dashboard.DTOs;
 using FleetOS.Application.Features.Dashboard.Interfaces;
 using FleetOS.Application.Models;
@@ -48,8 +48,7 @@ public sealed class DashboardService
                         AvailableVehicles =
                             await _vehicles.CountAsync(
                                     x =>
-                                        x.VehicleStatus ==
-                                        VehicleStatusEnum.Available,
+                                        x.IsActive && x.VehicleStatus == VehicleStatusEnum.Available,
                                     cancellationToken),
 
                         VehiclesOnTrip =
@@ -81,8 +80,7 @@ public sealed class DashboardService
                         AvailableDrivers =
                             await _drivers.CountAsync(
                                     x =>
-                                        x.DriverStatus ==
-                                        DriverStatusEnum.Available,
+                                        x.IsActive && x.DriverStatus == DriverStatusEnum.Available,
                                     cancellationToken),
 
                         DriversOnTrip =

@@ -123,6 +123,7 @@ export class Reports {
   protected readonly report = this.route.snapshot.data['report'] as Report;
   protected readonly columns = columns[this.report.key];
   protected readonly reports = reportLinks.filter((item) => this.auth.has(item.permission));
+  protected readonly canCompareVehicles = this.auth.has(permission.billing);
   protected readonly series = this.report.key === 'revenue' ? revenueSeries : financeSeries;
   protected readonly search = signal('');
   private readonly refresh = signal(0);

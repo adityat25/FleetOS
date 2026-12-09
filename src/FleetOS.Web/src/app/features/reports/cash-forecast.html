@@ -1,0 +1,169 @@
+<app-page-header title="Next-month cash forecast" description="Schedule cash movements and check the lowest projected balance.">
+  <a mat-stroked-button routerLink="/reports">All reports</a>
+</app-page-header>
+<div class="stack">
+  @let input = sources();
+  @if (input && input.state === 'ready') {
+    <form class="card card-padding stack" #planner="ngForm" (ngSubmit)="calculate(false)">
+      <h2>{{ input.data.from | date: 'MMMM yyyy' }}</h2>
+      <div class="cluster">
+        <label>Opening cash (₹) <input type="number" name="opening" step="0.01" [(ngModel)]="openingBalance" required /></label>
+        <label>Scenario
+          <select name="scenario" [(ngModel)]="scenario">
+            <option>Base</option>
+            <option>Conservative</option>
+          </select>
+        </label>
+        @if (scenario === 'Conservative') {
+          <label>Collection delay (days)
+            <input type="number" name="delay" min="0" max="90" step="1" [(ngModel)]="collectionDelayDays" required />
+          </label>
+        }
+      </div>
+
+      <details>
+        <summary>Loan installments and arrears</summary>
+        <div class="stack">
+          @for (item of input.data.installments; track item.sourceId) {
+            <div class="cluster">
+              <span>{{ item.label }} · {{ item.amount | currency: 'INR' }} · Due {{ item.dueDate | date: 'd MMM yyyy' }}</span>
+              @if (item.dueDate < input.data.from) {
+                <label>Planned payment date
+                  <input type="date" [name]="'emi-' + item.sourceId" [min]="input.data.from" [(ngModel)]="arrears[item.sourceId]" />
+                </label>
+              }
+            </div>
+          } @empty {
+            <p>No unpaid installments are recorded in scope.</p>
+          }
+        </div>
+      </details>
+
+      <details>
+        <summary>Outstanding invoices and collection dates</summary>
+        <div class="stack">
+          @for (item of input.data.receivables; track item.sourceId) {
+            <div class="cluster">
+              <span><a [routerLink]="['/billing/invoices', item.sourceId]">{{ item.label }}</a> · {{ item.amount | currency: 'INR' }} · Due {{ item.dueDate | date: 'd MMM yyyy' }}</span>
+              <label>Expected collection date
+                <input type="date" [name]="'receipt-' + item.sourceId" [min]="input.data.from" [(ngModel)]="receipts[item.sourceId]" />
+              </label>
+            </div>
+          } @empty {
+            <p>There are no open issued invoice balances.</p>
+          }
+        </div>
+      </details>
+
+      <details>
+        <summary>Planned operating costs and reserves</summary>
+        <div class="stack">
+          <p>Add planned costs by source. Leave the payment date blank to keep a cost in the undated total.</p>
+          @for (item of operating; track item; let index = $index) {
+            <div class="cluster">
+              <label>Source reference <input [name]="'source-' + index" maxlength="180" [(ngModel)]="item.sourceReference" required /></label>
+              <label>Category
+                <select [name]="'category-' + index" [(ngModel)]="item.category">
+                  @for (category of categories; track category) { <option>{{ category }}</option> }
+                </select>
+              </label>
+              @if (canReadFleet) {
+                <app-reference-picker [id]="'cash-vehicle-' + index" label="Vehicle (optional)" [reference]="vehicleReference"
+                  [value]="item.vehicleId" (optionChange)="item.vehicleId = $event?.id ?? null" />
+              }
+              <label>Amount (₹) <input type="number" [name]="'amount-' + index" step="0.01" min="0.01" [(ngModel)]="item.amount" required /></label>
+              <label>Payment date
+                <input type="date" [name]="'date-' + index" [min]="input.data.from" [(ngModel)]="item.paymentDate" />
+              </label>
+              <button mat-stroked-button type="button" [disabled]="busy()" (click)="operating.splice(index, 1)">Remove</button>
+            </div>
+          }
+          <div><button mat-stroked-button type="button" [disabled]="busy()" (click)="addOperating()">Add operating cost</button></div>
+        </div>
+      </details>
+
+      <div class="form-actions">
+        <button mat-stroked-button type="button" [disabled]="busy() || planner.invalid" (click)="calculate(true)">Publish snapshot</button>
+        <button mat-flat-button type="submit" [disabled]="busy() || planner.invalid">Preview forecast</button>
+      </div>
+    </form>
+  } @else if (input && input.state === 'error') {
+    <app-state kind="error" title="Forecast inputs unavailable" [message]="input.error" [retryable]="true" (retry)="reload()" />
+  } @else {
+    <app-loading label="Loading forecast inputs" />
+  }
+
+  @if (error()) { <p class="alert alert-error" role="alert">{{ error() }}</p> }
+  @if (busy()) { <app-loading label="Working on cash forecast" /> }
+
+  @if (result(); as forecast) {
+    <section class="card card-padding stack" aria-label="Cash forecast result">
+      <h2>{{ forecast.assumptions.scenario }} cash forecast · {{ forecast.from | date: 'MMMM yyyy' }}</h2>
+      <p>{{ forecast.id ? 'Published snapshot' : 'Preview' }} · Calculated {{ forecast.asOf | date: 'd MMM yyyy, h:mm a' : '+0530' }} IST</p>
+      <dl class="detail-grid">
+        <div><dt>Opening cash</dt><dd>{{ forecast.assumptions.openingBalance | currency: forecast.currency }}</dd></div>
+        <div><dt>Next-month EMIs</dt><dd>{{ forecast.financingDue | currency: forecast.currency }}</dd></div>
+        <div><dt>Prior installments outstanding</dt><dd>{{ forecast.financingArrears | currency: forecast.currency }}</dd></div>
+        <div><dt>Dated outflows</dt><dd>{{ forecast.datedOutflows | currency: forecast.currency }}</dd></div>
+        <div><dt>Dated receipts</dt><dd>{{ forecast.datedReceipts | currency: forecast.currency }}</dd></div>
+        <div><dt>Undated outflows</dt><dd>{{ forecast.undatedOutflows | currency: forecast.currency }}</dd></div>
+        <div><dt>Undated receipts</dt><dd>{{ forecast.undatedReceipts | currency: forecast.currency }}</dd></div>
+        <div><dt>Lowest projected balance</dt><dd>{{ forecast.minimumBalance | currency: forecast.currency }}</dd></div>
+        <div><dt>Peak funding shortfall</dt><dd>{{ forecast.peakShortfall | currency: forecast.currency }} · {{ forecast.minimumBalanceDate | date: 'd MMM yyyy' }}</dd></div>
+      </dl>
+      <ul>
+        @for (note of forecast.coverage; track $index) { <li>{{ note }}</li> }
+      </ul>
+      <details>
+        <summary>Daily cash balances</summary>
+        <app-table label="Daily cash balances" [rows]="days()" [columns]="columns" [sortable]="false" />
+      </details>
+      <details>
+        <summary>Line items</summary>
+        <ul>
+          @for (line of forecast.lines; track $index) {
+            <li>
+              @switch (line.source) {
+                @case ('Invoice') { <a [routerLink]="['/billing/invoices', line.sourceId]">{{ line.label }}</a> }
+                @case ('Installment') { <a [routerLink]="['/billing/installments', line.sourceId]">{{ line.label }}</a> }
+                @default { {{ line.label }} }
+              }
+              · {{ line.category }} · {{ line.amount | currency: forecast.currency }}
+              · {{ (line.cashDate | date: 'd MMM yyyy') ?? 'Undated' }}
+              @if (line.isEstimated) { · Estimated }
+            </li>
+          }
+        </ul>
+      </details>
+      @if (forecast.operatingBudget.length) {
+        <details>
+          <summary>Operating budget by vehicle and category</summary>
+          <ul>
+            @for (line of forecast.operatingBudget; track $index) {
+              <li>
+                @if (line.vehicleId && canReadFleet) {
+                  <a [routerLink]="['/fleet/vehicles', line.vehicleId]">Vehicle</a>
+                } @else { {{ line.vehicleId ? 'Vehicle' : 'Fleet' }} }
+                · {{ line.category }} · {{ line.amount | currency: forecast.currency }}
+              </li>
+            }
+          </ul>
+        </details>
+      }
+    </section>
+  }
+
+  @let history = snapshots();
+  @if (history && history.state === 'ready' && history.data.length) {
+    <section class="card card-padding stack">
+      <h2>Published snapshots</h2>
+      <div class="cluster">
+        @for (snapshot of history.data; track snapshot.id) {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="openSnapshot(snapshot.id)">
+            {{ snapshot.from | date: 'MMMM yyyy' }} · {{ snapshot.scenario }} · {{ snapshot.asOf | date: 'd MMM, h:mm a' : '+0530' }}
+          </button>
+        }
+      </div>
+    </section>
+  }
+</div>

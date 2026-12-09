@@ -1,5 +1,6 @@
 using FleetOS.AI.DependencyInjection;
 using FleetOS.API.Authentication;
+using FleetOS.API.Common;
 using FleetOS.Application.Authentication;
 using FleetOS.Infrastructure.Authentication;
 using FleetOS.Infrastructure.DependencyInjection;
@@ -31,7 +32,7 @@ public class Program
                 .CreateBuilder(args.Where(argument => argument != command).ToArray());
 
         builder.Services
-            .AddControllersWithViews();
+            .AddControllersWithViews(options => options.Filters.Add<RecordRelationshipConflictFilter>());
 
         builder.Services
             .AddEndpointsApiExplorer();
@@ -44,6 +45,7 @@ public class Program
                 builder.Configuration);
 
         builder.Services.AddWebAuthentication(builder.Configuration);
+        builder.Services.AddScoped<FleetOS.API.Controllers.AI.FleetCopilotCoordinator>();
         builder.Services.AddHangfire(configuration => configuration.UseSqlServerStorage(
             builder.Configuration.GetConnectionString("HangfireConnection")
                 ?? throw new InvalidOperationException("Set ConnectionStrings:HangfireConnection to the Hangfire database.")));

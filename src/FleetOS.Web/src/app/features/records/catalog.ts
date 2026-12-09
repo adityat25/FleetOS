@@ -255,6 +255,7 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
     write: permission.billing,
   },
   customers: {
+    archivable: true,
     columns: [
       c('customerName', 'Customer'),
       c('customerCode', 'Code'),
@@ -267,6 +268,7 @@ export const catalog: Record<ResourceKey, RecordConfig> = {
     edit: customerFields,
   },
   routes: {
+    archivable: true,
     columns: [
       c('routeCode', 'Route'),
       c('sourceLocation', 'Origin'),

@@ -117,6 +117,42 @@ export const routes: Routes = [
         path: 'reports',
         children: [
           { path: '', pathMatch: 'full', redirectTo: firstAllowed(reportLinks, 'reports') },
+          {
+            path: 'customer-rates',
+            title: 'Customer rates | FleetOS',
+            data: { crumb: 'Customer rates', access: { anyPermission: [permission.billing] } },
+            canActivate: [requireAccess],
+            loadComponent: () => import('./features/reports/customer-rates').then((module) => module.CustomerRates),
+          },
+          {
+            path: 'invoice-adjustments',
+            title: 'Invoice adjustments | FleetOS',
+            data: { crumb: 'Invoice adjustments', access: { anyPermission: [permission.billing] } },
+            canActivate: [requireAccess],
+            loadComponent: () => import('./features/reports/invoice-adjustments').then((module) => module.InvoiceAdjustments),
+          },
+          {
+            path: 'cash-forecast',
+            title: 'Next-month cash forecast | FleetOS',
+            data: { crumb: 'Next-month cash forecast', access: { anyPermission: [permission.billing] } },
+            canActivate: [requireAccess],
+            loadComponent: () => import('./features/reports/cash-forecast').then((module) => module.CashForecastReport),
+          },
+          {
+            path: 'receivables',
+            title: 'Customer receivables | FleetOS',
+            data: { crumb: 'Customer receivables', access: { anyPermission: [permission.billing] } },
+            canActivate: [requireAccess],
+            loadComponent: () => import('./features/reports/receivables').then((module) => module.Receivables),
+          },
+          {
+            path: 'vehicle-comparison',
+            title: 'Vehicle trip comparison | FleetOS',
+            data: { crumb: 'Vehicle trip comparison', access: { anyPermission: [permission.billing] } },
+            canActivate: [requireAccess],
+            loadComponent: () =>
+              import('./features/reports/trip-comparison-report').then((module) => module.TripComparisonReport),
+          },
           ...reportLinks.map((report) => ({
             path: report.key,
             title: report.title + ' | FleetOS',
@@ -126,6 +162,14 @@ export const routes: Routes = [
               import('./features/reports/reports').then((module) => module.Reports),
           })),
         ],
+      },
+      {
+        path: 'maintenance-templates',
+        title: 'Maintenance templates | FleetOS',
+        data: { crumb: 'Maintenance templates', access: adminAccess },
+        canActivate: [requireAccess],
+        loadComponent: () =>
+          import('./features/maintenance/maintenance-templates').then((module) => module.MaintenanceTemplates),
       },
       {
         path: 'staff',

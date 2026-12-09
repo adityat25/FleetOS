@@ -1,4 +1,4 @@
-﻿using FleetOS.Domain.Entities.Billings;
+using FleetOS.Domain.Entities.Billings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using System;
@@ -17,6 +17,7 @@ public sealed class InvoiceConfiguration
     {
         base.Configure(builder);
         builder.Property(x => x.UpdatedAt).IsConcurrencyToken();
+        builder.Property(x => x.PostedAdjustmentTotal).HasPrecision(18, 2);
         builder.Property(x => x.IsDeleted).IsConcurrencyToken();
 
         builder.HasIndex(x => x.InvoiceNumber)

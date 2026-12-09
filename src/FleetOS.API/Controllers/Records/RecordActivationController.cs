@@ -3,10 +3,8 @@ using System.Data;
 using FleetOS.Application.Authentication;
 using FleetOS.Application.Repositories;
 using FleetOS.Domain.Common;
-using FleetOS.Domain.Entities.Billings;
 using FleetOS.Domain.Entities.Customers;
 using FleetOS.Domain.Entities.Drivers;
-using FleetOS.Domain.Entities.Trips;
 using FleetOS.Domain.Entities.Vehicles;
 using FleetOS.Domain.Enums;
 using FleetOS.Infrastructure.Persistence;
@@ -25,24 +23,10 @@ public sealed class RecordActivationController(
 {
     private static readonly Dictionary<string, Resource> Resources = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["vehicles"] = Resource.For<Vehicle>(),
-        ["driverassignments"] = Resource.For<DriverAssignment>(),
-        ["vehicleodometers"] = Resource.For<VehicleOdometerHistory>(),
-        ["vehicledocuments"] = Resource.For<VehicleDocument>(),
+        ["vehicles"] = Resource.For<Vehicle>(availableToBilling: true),
         ["drivers"] = Resource.For<Driver>(),
-        ["driverdocuments"] = Resource.For<DriverDocument>(),
-        ["trips"] = Resource.For<Trip>(),
-        ["fuelentries"] = Resource.For<FuelEntry>(),
-        ["tripexpenses"] = Resource.For<TripExpense>(billing: true),
-        ["servicehistories"] = Resource.For<ServiceHistory>(),
-        ["vehiclebreakdowns"] = Resource.For<VehicleBreakdown>(),
-        ["customers"] = Resource.For<Customer>(),
-        ["routes"] = Resource.For<FleetRoute>(),
-        ["invoices"] = Resource.For<Invoice>(billing: true),
-        ["payments"] = Resource.For<Payment>(billing: true),
-        ["paymentallocations"] = Resource.For<PaymentAllocation>(billing: true),
-        ["vehicleloans"] = Resource.For<VehicleLoan>(billing: true),
-        ["emiinstallments"] = Resource.For<EMIInstallment>(billing: true)
+        ["customers"] = Resource.For<Customer>(availableToBilling: true),
+        ["routes"] = Resource.For<FleetRoute>()
     };
 
     [HttpGet]
@@ -63,8 +47,8 @@ public sealed class RecordActivationController(
     {
         if (!Resources.TryGetValue(resource, out var records))
             return NotFound();
-        if (!(await authorization.AuthorizeAsync(User, records.WritePolicy)).Succeeded ||
-            !(await authorization.AuthorizeAsync(User, records.ReadPolicy)).Succeeded)
+        if (!(await authorization.AuthorizeAsync(User, FleetPermissions.OperationsWrite)).Succeeded ||
+            !(await authorization.AuthorizeAsync(User, FleetPermissions.OperationsRead)).Succeeded)
             return Forbid();
 
         var active = request.Active!.Value;
@@ -81,12 +65,12 @@ public sealed class RecordActivationController(
 
             if (!active && record is Vehicle vehicle &&
                 (vehicle.VehicleStatus == VehicleStatusEnum.OnTrip || await vehicles.HasOpenTripAsync(id, ct)))
-                return Conflict(new { message = "Finish or cancel this vehicle's trips before deactivating it." });
+                return Conflict(new { message = "Finish or cancel this vehicle's trips before archiving it." });
 
             if (!active && record is Driver driver && (driver.DriverStatus == DriverStatusEnum.OnTrip ||
                 await db.Trips.AnyAsync(row => row.DriverId == id &&
                     (row.TripStatus == TripStatusEnum.Planned || row.TripStatus == TripStatusEnum.InTransit), ct)))
-                return Conflict(new { message = "Finish or cancel this driver's trips before deactivating them." });
+                return Conflict(new { message = "Finish or cancel this driver's trips before archiving them." });
 
             if (active)
                 record.Activate(actor);
@@ -104,21 +88,17 @@ public sealed class RecordActivationController(
     }
 
     private async Task<bool> CanReadAsync(Resource resource) =>
-        (await authorization.AuthorizeAsync(User, resource.ReadPolicy)).Succeeded ||
+        (await authorization.AuthorizeAsync(User, FleetPermissions.OperationsRead)).Succeeded ||
         (resource.AvailableToBilling &&
             (await authorization.AuthorizeAsync(User, FleetPermissions.Billing)).Succeeded);
 
     private sealed record Resource(
-        string ReadPolicy,
-        string WritePolicy,
         bool AvailableToBilling,
         Func<FleetDbContext, Guid[], CancellationToken, Task<IReadOnlyList<RecordActivity>>> Read,
         Func<FleetDbContext, Guid, CancellationToken, Task<BaseEntity<Guid>?>> Find)
     {
-        public static Resource For<TEntity>(bool billing = false) where TEntity : BaseEntity<Guid> => new(
-            billing ? FleetPermissions.Billing : FleetPermissions.OperationsRead,
-            billing ? FleetPermissions.Billing : FleetPermissions.OperationsWrite,
-            typeof(TEntity) == typeof(Vehicle) || typeof(TEntity) == typeof(Trip) || typeof(TEntity) == typeof(Customer),
+        public static Resource For<TEntity>(bool availableToBilling = false) where TEntity : BaseEntity<Guid> => new(
+            availableToBilling,
             async (context, ids, ct) => await context.Set<TEntity>().AsNoTracking()
                 .Where(row => ids.Contains(row.Id))
                 .Select(row => new RecordActivity(row.Id, row.IsActive, true)).ToListAsync(ct),

@@ -15,7 +15,7 @@ internal sealed class DashboardRepository(FleetDbContext context) : IDashboardRe
 
     public Task<List<DashboardVehicleStatusDto>> ListVehicleStatusAsync(CancellationToken cancellationToken) =>
         context.Vehicles.AsNoTracking()
-            .GroupBy(vehicle => vehicle.VehicleStatus)
+            .GroupBy(vehicle => vehicle.IsActive ? vehicle.VehicleStatus : VehicleStatusEnum.Inactive)
             .Select(group => new DashboardVehicleStatusDto
             {
                 Status = group.Key.ToString(),
@@ -25,7 +25,7 @@ internal sealed class DashboardRepository(FleetDbContext context) : IDashboardRe
 
     public Task<List<DashboardDriverStatusDto>> ListDriverStatusAsync(CancellationToken cancellationToken) =>
         context.Drivers.AsNoTracking()
-            .GroupBy(driver => driver.DriverStatus)
+            .GroupBy(driver => driver.IsActive ? driver.DriverStatus : DriverStatusEnum.Inactive)
             .Select(group => new DashboardDriverStatusDto
             {
                 Status = group.Key.ToString(),

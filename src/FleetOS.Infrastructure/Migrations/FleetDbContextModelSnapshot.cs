@@ -129,6 +129,37 @@ namespace FleetOS.Infrastructure.Migrations
                     b.ToTable("ExpenseForecasts");
                 });
 
+            modelBuilder.Entity("FleetOS.Domain.Entities.Analytics.FleetCashForecastSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AsOf")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("PublishedBy")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Scenario")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AsOf");
+
+                    b.ToTable("FleetCashForecastSnapshots");
+                });
+
             modelBuilder.Entity("FleetOS.Domain.Entities.Analytics.FuelAnalytics", b =>
                 {
                     b.Property<Guid>("Id")
@@ -248,6 +279,137 @@ namespace FleetOS.Infrastructure.Migrations
                     b.ToTable("MaintenancePredictions");
                 });
 
+            modelBuilder.Entity("FleetOS.Domain.Entities.Analytics.VehicleServicePrediction", b =>
+                {
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ServiceType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("CalculatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DateSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid>("InputVersion")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsIncomplete")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("OdometerSource")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("OverrideId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ProjectedMileageDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long?>("RemainingKm")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("ScheduledDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ServiceHistoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("TargetOdometerKm")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("VehicleId", "ServiceType");
+
+                    b.ToTable("VehicleServicePredictions");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Billings.CustomerRateAgreement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveUntil")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("RouteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("VehicleTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RouteId");
+
+                    b.HasIndex("VehicleTypeId");
+
+                    b.HasIndex("CustomerId", "VehicleTypeId", "RouteId", "EffectiveFrom");
+
+                    b.ToTable("CustomerRateAgreements", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerRates_EffectiveRange", "[EffectiveUntil] IS NULL OR [EffectiveUntil] > [EffectiveFrom]");
+
+                            t.HasCheckConstraint("CK_CustomerRates_PositiveRate", "[Rate] > 0");
+                        });
+                });
+
             modelBuilder.Entity("FleetOS.Domain.Entities.Billings.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -286,6 +448,13 @@ namespace FleetOS.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("bit");
 
+                    b.Property<DateTime?>("IssuedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("PostedAdjustmentTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Remarks")
                         .HasColumnType("nvarchar(max)");
 
@@ -320,6 +489,98 @@ namespace FleetOS.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Invoices");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Billings.InvoiceAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AfterTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BeforeAllocated")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("BeforeTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly?>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("EvidenceReference")
+                        .IsRequired()
+                        .HasMaxLength(350)
+                        .HasColumnType("nvarchar(350)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("InvoiceRevision")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.Property<DateTime?>("PostedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PostedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ReviewNote")
+                        .HasMaxLength(600)
+                        .HasColumnType("nvarchar(600)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReviewedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("nvarchar(12)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("State", "RequestedAt");
+
+                    b.ToTable("InvoiceAdjustments", t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceAdjustments_PositiveAmount", "[Amount] > 0");
+                        });
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Billings.Payment", b =>
@@ -429,6 +690,53 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("PaymentAllocations");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Billings.TripPricingSnapshot", b =>
+                {
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AgreementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("AgreementVersion")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("BookedFreight")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly>("BookingDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RouteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<int>("VehicleTypeId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TripId");
+
+                    b.HasIndex("AgreementId");
+
+                    b.ToTable("TripPricingSnapshots");
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Customers.Customer", b =>
@@ -1246,7 +1554,12 @@ namespace FleetOS.Infrastructure.Migrations
 
                     b.HasIndex("VehicleOdometerHistoryId");
 
-                    b.ToTable("ServiceHistories");
+                    b.ToTable("ServiceHistories", t =>
+                        {
+                            t.HasTrigger("TR_ServiceHistories_MaintenanceInputs");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.Vehicle", b =>
@@ -1275,6 +1588,10 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("EngineVariant")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("FuelType")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
@@ -1286,16 +1603,41 @@ namespace FleetOS.Infrastructure.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("bit");
 
+                    b.Property<DateOnly?>("MaintenanceCalculatedOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("MaintenanceCalculatedVersion")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MaintenanceConfigurationRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MaintenanceInputVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasDefaultValueSql("NEWID()");
+
+                    b.Property<Guid?>("MaintenanceTemplateId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Manufacturer")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("ManufacturingYear")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<string>("Model")
+                        .IsConcurrencyToken()
                         .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OperatingProfile")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
@@ -1346,6 +1688,9 @@ namespace FleetOS.Infrastructure.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasDefaultValue("Truck", "DF_Vehicles_VehicleType");
 
+                    b.Property<int>("VehicleTypeId")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChassisNumber")
@@ -1356,12 +1701,16 @@ namespace FleetOS.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[EngineNumber] IS NOT NULL");
 
+                    b.HasIndex("MaintenanceTemplateId");
+
                     b.HasIndex("RegistrationNumber")
                         .IsUnique()
                         .HasFilter("[RegistrationNumber] IS NOT NULL");
 
                     b.HasIndex("VehicleNumber")
                         .IsUnique();
+
+                    b.HasIndex("VehicleTypeId");
 
                     b.ToTable("Vehicles");
                 });
@@ -1487,6 +1836,168 @@ namespace FleetOS.Infrastructure.Migrations
                     b.ToTable("VehicleDocuments");
                 });
 
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceOverride", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("IntervalKm")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("IntervalMonths")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("ServiceType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("VehicleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VehicleId", "ServiceType")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("VehicleMaintenanceOverrides", t =>
+                        {
+                            t.HasCheckConstraint("CK_MaintenanceOverrides_Interval", "([IntervalKm] IS NULL OR [IntervalKm] > 0) AND ([IntervalMonths] IS NULL OR [IntervalMonths] > 0) AND ([IntervalKm] IS NOT NULL OR [IntervalMonths] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApplicabilityKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EngineVariant")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Manufacturer")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("ModelYearFrom")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ModelYearTo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OperatingProfile")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("VehicleTypeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VehicleTypeId");
+
+                    b.HasIndex("ApplicabilityKey", "Version")
+                        .IsUnique();
+
+                    b.ToTable("VehicleMaintenanceTemplates", t =>
+                        {
+                            t.HasCheckConstraint("CK_MaintenanceTemplates_Years", "[ModelYearFrom] IS NULL OR [ModelYearTo] IS NULL OR [ModelYearFrom] <= [ModelYearTo]");
+                        });
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplateItem", b =>
+                {
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ServiceType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int?>("IntervalKm")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("IntervalMonths")
+                        .HasColumnType("int");
+
+                    b.HasKey("TemplateId", "ServiceType");
+
+                    b.ToTable("VehicleMaintenanceTemplateItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_MaintenanceTemplateItems_Interval", "([IntervalKm] IS NULL OR [IntervalKm] > 0) AND ([IntervalMonths] IS NULL OR [IntervalMonths] > 0) AND ([IntervalKm] IS NOT NULL OR [IntervalMonths] IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleOdometerHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1533,7 +2044,89 @@ namespace FleetOS.Infrastructure.Migrations
 
                     b.HasIndex("VehicleId", "ReadingDate");
 
-                    b.ToTable("VehicleOdometerHistories");
+                    b.ToTable("VehicleOdometerHistories", t =>
+                        {
+                            t.HasTrigger("TR_VehicleOdometerHistories_MaintenanceInputs");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleType", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("VehicleTypes");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "TRUCK",
+                            IsActive = true,
+                            Name = "Truck"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "VAN",
+                            IsActive = true,
+                            Name = "Van"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Code = "PICKUP",
+                            IsActive = true,
+                            Name = "Pickup"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Code = "CAR",
+                            IsActive = true,
+                            Name = "Car"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Code = "BUS",
+                            IsActive = true,
+                            Name = "Bus"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Code = "TRAILER",
+                            IsActive = true,
+                            Name = "Trailer"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Code = "CONTAINER",
+                            IsActive = true,
+                            Name = "Container"
+                        });
                 });
 
             modelBuilder.Entity("VehicleLoan", b =>
@@ -1642,6 +2235,37 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Navigation("Vehicle");
                 });
 
+            modelBuilder.Entity("FleetOS.Domain.Entities.Analytics.VehicleServicePrediction", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.Vehicle", "Vehicle")
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Billings.CustomerRateAgreement", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FleetOS.Domain.Entities.Shared.Route", null)
+                        .WithMany()
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.VehicleType", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FleetOS.Domain.Entities.Billings.Invoice", b =>
                 {
                     b.HasOne("FleetOS.Domain.Entities.Customers.Customer", "Customer")
@@ -1659,6 +2283,15 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Navigation("Customer");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Billings.InvoiceAdjustment", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Billings.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Billings.Payment", b =>
@@ -1689,6 +2322,20 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Navigation("Invoice");
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Billings.TripPricingSnapshot", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Billings.CustomerRateAgreement", null)
+                        .WithMany()
+                        .HasForeignKey("AgreementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FleetOS.Domain.Entities.Trips.Trip", null)
+                        .WithOne()
+                        .HasForeignKey("FleetOS.Domain.Entities.Billings.TripPricingSnapshot", "TripId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Drivers.DriverDocument", b =>
@@ -1869,6 +2516,20 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Navigation("VehicleOdometerHistory");
                 });
 
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.Vehicle", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("MaintenanceTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.VehicleType", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleBreakdown", b =>
                 {
                     b.HasOne("FleetOS.Domain.Entities.Trips.Trip", "Trip")
@@ -1896,6 +2557,33 @@ namespace FleetOS.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Vehicle");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceOverride", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.Vehicle", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplate", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.VehicleType", null)
+                        .WithMany()
+                        .HasForeignKey("VehicleTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplateItem", b =>
+                {
+                    b.HasOne("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplate", null)
+                        .WithMany("Items")
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleOdometerHistory", b =>
@@ -1995,6 +2683,11 @@ namespace FleetOS.Infrastructure.Migrations
                     b.Navigation("VehicleDocuments");
 
                     b.Navigation("VehicleLoans");
+                });
+
+            modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleMaintenanceTemplate", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("FleetOS.Domain.Entities.Vehicles.VehicleOdometerHistory", b =>
